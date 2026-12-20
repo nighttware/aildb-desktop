@@ -64,8 +64,9 @@ package, in a repository of its own, under the rules of aildb.
   payload of the installer is built with them, so the window and the
   command `aildb` that is installed with it hear a recording and read
   the frames of a video as the archives of aildb do. The engine is
-  named by the revision `44ab833` of its branch `audio-and-video`
-  since 2026-12-19, and was by `5e62084` and by `84c50e6` before,
+  named by the revision `c046611` of its branch `audio-and-video`
+  since 2026-12-19, and was by `44ab833`, by `5e62084` and by
+  `84c50e6` before,
   which waits in the pull request 69 of aildb. `NOTICE` has the
   notices of whisper.cpp, Silero VAD, Symphonia, OpenH264 and libvpx as the
   `NOTICE` of aildb has them, with what it says of the patents of

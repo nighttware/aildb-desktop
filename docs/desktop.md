@@ -240,7 +240,8 @@ video is shown, also where its file stores it on its side and says
 a turn, as a telephone that is held upright does, since the engine
 of 2026-12-19 gives it so. A video in which something changes
 within a shot has a scene each two seconds of it since that
-engine, where it had one of the shot. It is
+engine, where it had one of the shot, and what is shown for less
+and is gone has a scene that begins with it. It is
 read from the copy of the video that the index keeps, as every
 other preview is, so an index that was moved from its directory
 draws it, and so does one whose video was written again or is
