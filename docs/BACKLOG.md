@@ -563,3 +563,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The models are a step of the installer, before the options:
   no step is longer than the window, which is 900 by 720 again
   (2026-12-19, `docs/install.md`).
+- [x] The version 0.2.0 released (2026-12-20): the tag `v0.2.0`
+  names the merge `b57cc05` of the pull request 17, with the engine
+  at its tag `v0.4.0`, and its release has the five installers and
+  the two payloads of CUDA that the workflow built for that merge,
+  each with its `.sha256`, which were checked against their sums
+  before they were published.
