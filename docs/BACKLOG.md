@@ -173,3 +173,41 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   five rows before those of the record and not twenty, so that they
   are in view when it is drawn, and its lines are of one height
   (`docs/desktop.md`).
+- [x] The projector of a model of images chosen in the window
+  (2026-12-16): the Index view has an input for it under the model,
+  with a dialog of the system, and a run names what the input has,
+  so a new index made in the window has its pictures and an input
+  that was emptied asks for an index without them. `gui.json` keeps
+  the projector of the directory that was indexed last, which a
+  directory without an index is offered while its file is there
+  (`docs/desktop.md`).
+- [x] The whole of a cell of a grid that is cut (2026-12-16): a cell
+  of more than 10 characters, or of more than one line, says the
+  whole of it in a tip under the pointer, up to 1200 characters
+  (`docs/desktop.md`).
+- [x] The whole of a cell of many lines (2026-12-16): a tip is drawn
+  within the window and is not scrolled, so a cell of 75 lines ended
+  at the edge of the window with no sign. A tip says the first 8
+  lines and 600 characters of a cell and then `…`, and a press of
+  the cell has its whole text under the grid, in a pane that is
+  scrolled (`docs/desktop.md`).
+- [x] The files that a run could not read, said with why
+  (2026-12-16): since the engine goes on after a picture that it
+  cannot read, a run that ended well said nothing of the file. The
+  sentences of a run count the files of which a reader read nothing,
+  and the Index view lists each under them as its path and the
+  reason the engine gives, after a run that changed nothing too
+  (`docs/desktop.md`).
+- [x] The files that the refresh of a search could not read
+  (2026-12-16): a search refreshes the index of its directory, and
+  a picture that could not be read then left a turn with no record
+  and no word of why, while the Index view still had what its last
+  run said. The turn of a search says the files and the reasons that
+  the index it searched names, and the report of the Index view is
+  put away when a search wrote the index since (`docs/desktop.md`).
+- [x] The pictures left out, said on a search (2026-12-16): a
+  directory of pictures indexed with a model of images and no
+  projector has no record, and a search of it said that nothing
+  matched and no more. The turn says how many pictures were left
+  out for the lack of a projector and where one is named
+  (`docs/desktop.md`).

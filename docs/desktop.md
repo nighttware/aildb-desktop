@@ -15,6 +15,10 @@ and `--help` the usage;
 anything else is a usage error, with status 2: the executable has no
 command.
 
+On Linux the window names itself `aildb-desktop` to the desktop,
+which is the name of the desktop entry that the installer writes, so
+that a shell shows it with the icon of that entry (`docs/install.md`).
+
 ## Layout and startup
 
 The window always opens on the text interaction screen (`Search`),
@@ -85,12 +89,20 @@ engine takes stays. The inputs of the Index view of a
 directory that has no index yet begin with `model`, while its file
 is there, and otherwise with `last`; a line above them says which of
 the two it is and why. A directory that has an index shows what the
-index has. The projector of a model of images, which the command
-gave the index, has no input: a run of the view names it again for
-the model it is of, so the pictures of the index stay, and where its
-file is gone the run fails and writes nothing. A run with another
-model names none, and the sentences of the run say how many
-pictures were left out and why. That the model of the installer comes before the one used
+index has. The projector of a model of images has an input under
+the model, with the file that the index was made with. A run names
+what the input has: the pictures of the index stay while it is left,
+a run whose input was emptied makes the index anew without them, and
+its sentences say how many pictures were left out, why, and that
+the input over them is where a projector is named, and
+where the file that is named is gone the run fails and writes
+nothing. The text of the input is the name as it is written, with a
+space at its beginning or its end, as an index has it or a dialog
+gave it, whether or not the file is there; blanks alone are no
+projector. A directory that has no index is offered the projector of
+the directory that was indexed last with its model, while that file
+is there: `gui.json` keeps it as `projector` of `last`. The input is
+not emptied when another model is named, which waits for review. That the model of the installer comes before the one used
 last waits for review.
 
 ## The views
@@ -200,7 +212,15 @@ sheet and its cells: the letters of the columns and the first row
 of the sheet, the headings, stay in view while the rows under them
 are scrolled, and go sideways with them; each row has its number at
 its left, the rows of the record are marked, a cell is 150 points
-wide and its text is cut at that, and a line says so where the
+wide and its text is cut at that, a cell of more than 10 characters
+or of more than one line, or with a tab or another control
+character, which is drawn wider than a letter, says its beginning in
+a tip under the
+pointer, up to 8 lines and 600 characters, and a press of such a
+cell has its whole text under the grid, under the name of the cell,
+in a pane of 180 points at the most that is scrolled, until the
+cell is pressed again, **Close cell** is, or another record is in
+view, and a line says so where the
 sheet has more rows or columns than are shown. Until the cells are
 read, and where they cannot be, the pane has the text of the
 record. A passage of a document of Word is drawn under the heading
@@ -236,7 +256,22 @@ and says at the end what it did in sentences: the day and the hour
 of the run in UTC, the passages and the files of the index and its
 size, the files that were new, changed and gone, what the model
 embedded, and the PDF files some of whose pages were not read, each
-with those pages. **Stop** ends a run before its next part: a
+with those pages. The files that a reader could read nothing of, a
+picture that the engine could not read among them, are counted in
+the last sentence and listed under it, each as its path and why, in
+a list of 168 points at the most that is scrolled where they are
+more; a run that found nothing changed lists them still, since the
+index says them, and a file that is read again is listed no more.
+A search of a directory refreshes its index first, and may meet such
+a file with no run of this view: its turn says the same count and
+list, read from the index that was searched, where it found nothing
+too. The turn says as well how many pictures the refresh left out
+because the model of the index was given no projector, and that one
+is named in this view; a search that was told not to refresh says
+neither count. What the last run of this view said is put away when a search
+wrote the index since, or failed and may have, since the index is
+not as that run left it.
+**Stop** ends a run before its next part: a
 run publishes after each 1024 chunks or so, and what it published is
 the index, whole; the chunks of the interrupted part are embedded again
 by the next run. A run is of the target it was started for: when
@@ -377,7 +412,10 @@ On 2026-12-15 `make test` and `make shots` passed on Linux (x86-64),
 and the views that `make shots` wrote were looked at, those of the
 previews among them. No preview was looked at in a window on a
 screen: the wheel and the pointer on a zoomed picture, and the two
-scroll bars of a grid, were moved by nobody. The native
+scroll bars of a grid, were moved by nobody, and the tip of a cell,
+which is of 2026-12-16, was shown by no test of the repository. The
+pane of a cell that was pressed is drawn by `make shots`, and was
+looked at there on 2026-12-16; its scroll bar was moved by nobody. The native
 dialogs of the system were not opened by a test, `Open file` started
 no program in one, and nothing was run on Windows or macOS.
 

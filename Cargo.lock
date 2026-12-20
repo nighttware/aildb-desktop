@@ -70,11 +70,12 @@ dependencies = [
 [[package]]
 name = "aildb"
 version = "0.4.0"
-source = "git+https://github.com/nighttware/aildb?rev=341a76c#341a76cf30e6f7968795930196a05d9ef4cac4e3"
+source = "git+https://github.com/nighttware/aildb?rev=b7be52b#b7be52b4581af7b2c767a429d7a9c06f1ba8e345"
 dependencies = [
  "calamine",
  "clap",
  "crc32fast",
+ "flate2",
  "llama-cpp-2",
  "llama-cpp-sys-2",
  "memmap2",
@@ -117,7 +118,7 @@ dependencies = [
  "tar",
  "tempfile",
  "ureq",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
  "winreg",
 ]
 

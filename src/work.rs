@@ -319,6 +319,59 @@ pub struct Grid {
     pub cut: bool,
 }
 
+/// The most characters of a cell that a grid shows without a tip:
+/// a cell is as wide as about that many of the widest letters, so
+/// one that is cut has more.
+pub const FITS: usize = 10;
+/// The most characters and the most lines that the tip of a cell
+/// says: a tip is drawn within the window and is not scrolled, so it
+/// says the beginning of a long cell, and the whole is read in the
+/// pane that a press of the cell opens.
+pub const TIP: usize = 600;
+pub const TIP_LINES: usize = 8;
+
+/// What the tip of a cell of a grid says, which the pointer over the
+/// cell shows: a cell that may say more than its width shows, up to
+/// `TIP_LINES` lines and `TIP` characters, and then `…` where the
+/// cell has more; nothing for a cell that is short, of one line and
+/// without a tab or another control character, which is read as it
+/// is drawn.
+pub fn tip(cell: &str) -> Option<String> {
+    // a tab or a line feed is drawn wider than a letter, or as
+    // another line
+    if cell.chars().count() <= FITS && !cell.chars().any(char::is_control) {
+        return None;
+    }
+    let lines: Vec<&str> = cell.split('\n').take(TIP_LINES).collect();
+    let mut said: String = lines.join("\n").chars().take(TIP).collect();
+    if said.len() < cell.len() {
+        said.push('…');
+    }
+    Some(said)
+}
+
+impl Grid {
+    /// What the cell of this row, by its number, and of this column,
+    /// from 0, says, among the headings and the rows that are shown.
+    pub fn cell(&self, row: u64, column: usize) -> Option<&str> {
+        self.head
+            .iter()
+            .chain(&self.rows)
+            .find(|(number, _)| *number == row)
+            .and_then(|(_, cells)| cells.get(column))
+            .map(String::as_str)
+    }
+
+    /// The name of a cell over its text: `B12` in a sheet, whose
+    /// columns have letters, and the row and the column in a table.
+    pub fn named(&self, row: u64, column: usize) -> String {
+        match self.columns.get(column) {
+            Some(letters) => format!("{letters}{row}"),
+            None => format!("Row {row}, column {}", column + 1),
+        }
+    }
+}
+
 /// The rows about those of a record that a grid shows, before and
 /// after them, and the most columns it has.
 pub const ABOUT: u64 = 20;
@@ -643,9 +696,52 @@ pub struct Found {
     /// The PDF files of which the index has not every page, each
     /// with the numbers of the pages that were not read.
     pub partial: Vec<(String, Vec<u64>)>,
+    /// The files of which a reader could read nothing, each with
+    /// why, as the index that was searched says them: the index has
+    /// no record of them, so a search finds none. A picture that the
+    /// engine could not read is one of them.
+    pub skipped: Vec<(String, String)>,
+    /// Whether the refresh before the search wrote the index: a file
+    /// was new, changed or gone, or the index was made anew.
+    pub wrote: bool,
+    /// The pictures of the directory that the index has no record
+    /// of because its model was given no projector, as the refresh
+    /// before the search counted them; none where no refresh was
+    /// done.
+    pub images_skipped: u64,
+}
+
+/// How many pictures were left out for the lack of a projector, as
+/// a sentence begins that says where one is named.
+pub fn pictures_left_out(pictures: u64) -> String {
+    format!(
+        "{} left out: the model was given no projector, by which it would embed a picture.",
+        match pictures {
+            1 => "1 picture was".to_string(),
+            n => format!("{n} pictures were"),
+        }
+    )
+}
+
+/// How many files could not be read, as the sentence over their
+/// list.
+pub fn could_not_be_read(files: usize) -> String {
+    match files {
+        1 => "1 file could not be read, and the index has no passage of it:".to_string(),
+        n => format!("{n} files could not be read, and the index has no passage of them:"),
+    }
 }
 
 impl Found {
+    /// The files that could not be read, each as a line: its path
+    /// and why.
+    pub fn skipped_lines(&self) -> Vec<String> {
+        self.skipped
+            .iter()
+            .map(|(path, reason)| format!("{path}: {reason}"))
+            .collect()
+    }
+
     /// The pages of the file of a record that the index has not.
     pub fn unread(&self, row: &Row) -> Option<&[u64]> {
         let path = row.path()?;
@@ -883,12 +979,18 @@ pub fn search_directory(
         let Some((_, _, texts)) = held.as_mut() else {
             return Err(Error::Embedding("the model is not loaded".into()));
         };
+        let mut wrote = false;
+        let mut images_skipped = 0;
         let refresh = if asked.stale {
             texts.reload(dir, &options)?;
             Refresh::LeftOut
         } else {
             match texts.refresh(dir, &options) {
-                Ok(_) => Refresh::Done,
+                Ok(s) => {
+                    wrote = s.rebuilt || s.added + s.changed + s.removed > 0;
+                    images_skipped = s.images_skipped;
+                    Refresh::Done
+                }
                 Err(Error::Busy(_)) => {
                     // the index may be of another model by now
                     texts.reload(dir, &options)?;
@@ -905,10 +1007,19 @@ pub fn search_directory(
             .into_iter()
             .map(|p| (p.path, p.pages))
             .collect();
+        // of the same root as the records, so what is said is of the
+        // index that was searched
+        let skipped = index::skipped(&index.root().sections)?
+            .into_iter()
+            .map(|s| (s.path, s.reason))
+            .collect();
         Ok(Found {
             refresh,
             model,
             partial,
+            skipped,
+            wrote,
+            images_skipped,
             ..rows(&index, &vector, asked)?
         })
     };
@@ -992,13 +1103,12 @@ pub struct Indexing {
     pub store: bool,
     pub groups: bool,
     pub integers: bool,
-    /// The projector that the index of the directory was made with,
-    /// by which its model embeds pictures, and the model it is of:
-    /// the window has no input for it, and a run with that model
-    /// names it again, since a run that names a model and no
-    /// projector asks for an index without pictures.
+    /// The projector by which the model embeds pictures, or nothing
+    /// for a model of texts: the one the index of the directory was
+    /// made with, and for a new index the one of the model that is
+    /// offered. A run names what this input has, so one that is
+    /// emptied asks for an index without pictures.
     pub projector: String,
-    pub projector_of: String,
 }
 
 /// Where the model and the prefixes of the inputs of a directory are
@@ -1074,7 +1184,6 @@ impl Indexing {
         if let Some(c) = config {
             let inputs = Indexing {
                 projector: c.projector,
-                projector_of: c.model.clone(),
                 model: c.model,
                 document_prefix: one_line(&c.document_prefix),
                 query_prefix: one_line(&c.query_prefix),
@@ -1108,6 +1217,11 @@ impl Indexing {
             model: of(|m| m.file.to_string_lossy().into_owned()),
             document_prefix: of(|m| one_line(&m.document_prefix)),
             query_prefix: of(|m| one_line(&m.query_prefix)),
+            // a projector whose file is gone is not offered: a run
+            // with it would fail before it made the index
+            projector: Some(of(|m| m.projector.clone()))
+                .filter(|p| Path::new(p).is_file())
+                .unwrap_or_default(),
             store: true,
             groups: true,
             ..Default::default()
@@ -1122,7 +1236,20 @@ impl Indexing {
             file: PathBuf::from(self.model.trim()),
             document_prefix: prefix(&self.document_prefix),
             query_prefix: prefix(&self.query_prefix),
+            projector: self.projector(),
             ..Model::default()
+        }
+    }
+
+    /// The projector that the input names: its text as it is
+    /// written, since the name that an index has or a dialog gave
+    /// may begin or end with a space, and a name that is taken
+    /// without it may be that of another file. Blanks alone are no
+    /// projector.
+    pub fn projector(&self) -> String {
+        match self.projector.trim().is_empty() {
+            true => String::new(),
+            false => self.projector.clone(),
         }
     }
 
@@ -1136,10 +1263,9 @@ impl Indexing {
         };
         Ok(index::Options {
             model: Some(self.model.trim().to_string()).filter(|m| !m.is_empty()),
-            // a model of images is not chosen in the window yet: the
-            // projector of the index is kept for the model it is of
-            projector: Some(self.projector.clone())
-                .filter(|p| !p.is_empty() && self.model.trim() == self.projector_of.trim()),
+            // the input is all that is asked: an empty one is a model
+            // without a projector, whatever the index had
+            projector: Some(self.projector()),
             document_prefix: Some(prefix(&self.document_prefix)),
             query_prefix: Some(prefix(&self.query_prefix)),
             lines: number(&self.lines, "lines")?,
@@ -1210,8 +1336,9 @@ pub struct Ran {
 
 impl Ran {
     /// What the run did, as sentences for a person: when it ended,
-    /// what the index has, what had changed, and the pages of the PDF
-    /// files that the index has not.
+    /// what the index has, what had changed, the pages of the PDF
+    /// files that the index has not, and how many files could not be
+    /// read, which `unread` names.
     pub fn sentences(&self) -> Vec<String> {
         let s = &self.summary;
         let when = day(self.ended);
@@ -1259,12 +1386,8 @@ impl Ran {
         }
         if s.images_skipped > 0 {
             said.push(format!(
-                "{} left out: the model was given no projector, by which it would embed a \
-                 picture, and the window has no input for one.",
-                match s.images_skipped {
-                    1 => "1 picture was".to_string(),
-                    n => format!("{n} pictures were"),
-                }
+                "{} Name one in the field of the projector over this, and run again.",
+                pictures_left_out(s.images_skipped)
             ));
         }
         if s.passed_over > 0 {
@@ -1282,7 +1405,23 @@ impl Ran {
                 pages(&p.pages)
             ));
         }
+        if !s.skipped.is_empty() {
+            said.push(could_not_be_read(s.skipped.len()));
+        }
         said
+    }
+
+    /// The files of the index of which a reader could read nothing,
+    /// whichever run read them, each as a line: its path and why. A
+    /// picture that the engine could not read is one of them, and a
+    /// picture that a model without a projector leaves out is none.
+    /// They follow the last of the sentences.
+    pub fn unread(&self) -> Vec<String> {
+        self.summary
+            .skipped
+            .iter()
+            .map(|s| format!("{}: {}", s.path, s.reason))
+            .collect()
     }
 }
 

@@ -184,6 +184,9 @@ pub enum Message {
     Model(String),
     PickModel,
     PickedModel(Option<PathBuf>),
+    Projector(String),
+    PickProjector,
+    PickedProjector(Option<PathBuf>),
     DocumentPrefix(String),
     QueryPrefix(String),
     Lines(String),
@@ -209,6 +212,12 @@ pub enum Message {
     /// What the preview of a record shows beside its text, read from
     /// the index: the record it was read for, and what was read.
     Previewed(Previewing, Shown),
+    /// A cell of the grid of the preview pressed, by the number of
+    /// its row and its column from 0: its whole text is shown under
+    /// the grid, and no more when it is pressed again.
+    Cell(u64, usize),
+    /// The text of that cell put away.
+    CloseCell,
     /// The picture of the preview zoomed and panned, or fitted to
     /// the pane again.
     Zoom(bool),
@@ -316,6 +325,9 @@ pub struct App {
     /// whether it is zoomed and panned and not fitted to the pane.
     picture: Option<iced::widget::image::Handle>,
     pub zoomed: bool,
+    /// The cell of the grid of the preview whose whole text is shown
+    /// under it, by the number of its row and its column from 0.
+    pub cell: Option<(u64, usize)>,
     /// The pictures of the results that are drawn small on their
     /// cards, by their path, those that were asked for, and the
     /// state of the index they were read from.
@@ -462,6 +474,7 @@ impl App {
             shown: None,
             picture: None,
             zoomed: false,
+            cell: None,
             thumbs: Default::default(),
             thumbs_asked: Default::default(),
             thumbs_of: 0,
@@ -717,6 +730,16 @@ impl App {
         self.back = None;
     }
 
+    /// What the last run of the Index view said, let go when a
+    /// search wrote the index since, or failed and may have: the
+    /// index is not as that run left it, and the files it said it
+    /// could not read may be read by now.
+    fn report_let_go(&mut self, found: &std::result::Result<Found, String>) {
+        if found.as_ref().map_or(true, |f| f.wrote) {
+            self.summary = None;
+        }
+    }
+
     /// The run of the index let go for another target. One that is
     /// under way was of the target before: it is told to stop, since
     /// nothing in the window shows it or stops it from now on, and
@@ -919,6 +942,7 @@ impl App {
             self.shown = None;
             self.picture = None;
             self.zoomed = false;
+            self.cell = None;
         }
         // one is read at a time: the record in view when that one
         // ends is read then, and those between the two never are
@@ -1125,6 +1149,7 @@ impl App {
                     _ => false,
                 };
                 if same && refreshed(&source, &found) {
+                    self.report_let_go(&found);
                     self.index_seen += 1;
                     return self.browser_again().unwrap_or_else(Task::none);
                 }
@@ -1136,6 +1161,9 @@ impl App {
                 self.searching = false;
                 let follow = self.follow.take();
                 let refreshed = refreshed(&source, &found);
+                if refreshed {
+                    self.report_let_go(&found);
+                }
                 match found {
                     Ok(found) => {
                         self.status = Status::Done(match found.rows.len() {
@@ -1246,6 +1274,21 @@ impl App {
             Message::PickedModel(path) => {
                 if let Some(path) = path {
                     self.indexing.model = path.display().to_string();
+                }
+            }
+            Message::Projector(text) => self.indexing.projector = text,
+            Message::PickProjector => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("GGUF", &["gguf"])
+                        .add_filter("Every file", &["*"])
+                        .pick_file(),
+                    |h| Message::PickedProjector(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedProjector(path) => {
+                if let Some(path) = path {
+                    self.indexing.projector = path.display().to_string();
                 }
             }
             Message::DocumentPrefix(text) => self.indexing.document_prefix = text,
@@ -1413,6 +1456,11 @@ impl App {
                 }
             }
             Message::Zoom(zoomed) => self.zoomed = zoomed,
+            Message::Cell(row, column) => {
+                let pressed = Some((row, column));
+                self.cell = (self.cell != pressed).then_some(pressed).flatten();
+            }
+            Message::CloseCell => self.cell = None,
             // the pictures of a target that is not open any more are
             // let go
             Message::Thumbs(seen, made) => {
@@ -1522,6 +1570,26 @@ impl App {
     }
 }
 
+/// The name the window gives of itself to the desktop of Linux, which
+/// is the name of the desktop entry that the installer writes
+/// (`aildb-desktop.desktop`): a shell finds the entry of a window by
+/// it, and with the entry the icon it shows in its dock and its list
+/// of windows. A window without it is shown with no icon.
+pub const APPLICATION_ID: &str = "aildb-desktop";
+
+/// The settings of the window: its size, and on Linux its name.
+pub fn window_settings() -> iced::window::Settings {
+    iced::window::Settings {
+        size: iced::Size::new(1200.0, 780.0),
+        #[cfg(target_os = "linux")]
+        platform_specific: iced::window::settings::PlatformSpecific {
+            application_id: APPLICATION_ID.to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// The window opened; it returns when the window is closed.
 pub fn run() -> Result<()> {
     iced::application(
@@ -1531,7 +1599,7 @@ pub fn run() -> Result<()> {
     )
     .title("aildb")
     .theme(App::theme)
-    .window_size((1200.0, 780.0))
+    .window(window_settings())
     .run()
     .map_err(|e| {
         Error::io(

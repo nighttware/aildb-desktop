@@ -2,8 +2,8 @@
 //! points than the pane, fitted and zoomed, a sheet of more columns
 //! and rows than a grid shows, a passage and a table of a document of
 //! Word, one result after another, an index that was moved from its
-//! directory, and an index that keeps no file. With the engine of the
-//! tests.
+//! directory, an index that keeps no file, and a run of the Index
+//! view that could not read a picture. With the engine of the tests.
 //!
 //! With `AILDB_GUI_SHOTS=DIRECTORY` in the environment each of them
 //! is also written there as a PNG file, for a person to look at.
@@ -60,6 +60,15 @@ fn indexed(top: &Path, name: &str, store: bool) -> PathBuf {
         wide.push((1..=60).map(|c| format!("r{r}c{c}")).collect());
     }
     std::fs::write(dir.join("wide.xlsx"), common::xlsx(&[("Measures", wide)])).unwrap();
+    // a sheet with a cell of 75 lines, more than a tip has room for
+    let lines: Vec<String> = (1..=75).map(|n| format!("row {n}")).collect();
+    let long = vec![
+        vec!["Part".to_string(), "Remarks".to_string()],
+        vec!["flange".to_string(), lines.join("\n")],
+        // a cell of ten characters, eight of them tabs
+        vec!["gasket".to_string(), "A\t\t\t\t\t\t\t\tZ".to_string()],
+    ];
+    std::fs::write(dir.join("long.xlsx"), common::xlsx(&[("Parts", long)])).unwrap();
     let document = common::docx(&[
         "# The tools",
         "Each tool hangs on the wall of the workshop, at the height of the hand that takes it.",
@@ -176,6 +185,61 @@ fn the_previews_drawn() {
     drop(ui);
     shot(&app, "preview-grid-wide");
 
+    // a cell of more lines than a tip has room for: a press of it
+    // has its whole text under the grid, in a pane that is scrolled,
+    // and the record of another file puts it away
+    let remarks: Vec<String> = (1..=75).map(|n| format!("row {n}")).collect();
+    ask(
+        &mut app,
+        &dir,
+        &format!("Part Remarks flange {}", remarks.join(" ")),
+    );
+    let long = app
+        .results
+        .iter()
+        .position(|r| r.name.starts_with("long.xlsx:"))
+        .unwrap();
+    send(&mut app, [Message::Select(long)]);
+    let Shown::Grid(parts) = read(&mut app, &file) else {
+        panic!("the cells of a sheet are a grid");
+    };
+    let whole = parts.cell(2, 1).unwrap().to_string();
+    assert!(whole.starts_with("row 1\n") && whole.ends_with("\nrow 75"));
+    assert!(work::tip(&whole).unwrap().ends_with("row 8…"));
+    let mut ui = sim(&app);
+    assert!(ui.find("Close cell").is_err());
+    ui.click(whole.as_str()).unwrap();
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(matches!(messages[..], [Message::Cell(2, 1)]));
+    send(&mut app, messages);
+    assert_eq!(app.cell, Some((2, 1)));
+    let mut ui = sim(&app);
+    assert!(ui.find("B2").is_ok());
+    assert!(ui.find(iced_test::selector::id("grid-cell")).is_ok());
+    ui.click("Close cell").unwrap();
+    let messages: Vec<Message> = ui.into_messages().collect();
+    send(&mut app, messages);
+    assert_eq!(app.cell, None);
+    send(&mut app, [Message::Cell(2, 1)]);
+    shot(&app, "preview-grid-cell");
+    send(&mut app, [Message::CloseCell]);
+    // a cell of few characters with tabs, which is drawn cut: a
+    // press of it has its whole text too, to its last letter
+    let tabs = parts.cell(3, 1).unwrap().to_string();
+    assert_eq!(tabs, "A\t\t\t\t\t\t\t\tZ");
+    let mut ui = sim(&app);
+    ui.click(tabs.as_str()).unwrap();
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(matches!(messages[..], [Message::Cell(3, 1)]));
+    send(&mut app, messages);
+    let mut ui = sim(&app);
+    assert!(ui.find("B3").is_ok());
+    assert!(ui.find(iced_test::selector::id("grid-cell")).is_ok());
+    drop(ui);
+    assert!(parts.cell(3, 1).unwrap().ends_with('Z'));
+    shot(&app, "preview-grid-cell-tabs");
+    send(&mut app, [Message::CloseCell]);
+
     // one result after another: what was read for the first comes
     // after the second was selected, and the second is drawn
     ask(
@@ -212,6 +276,9 @@ fn the_previews_drawn() {
     assert!(matches!(read(&mut app, &file), Shown::Grid(_)));
     let mut ui = sim(&app);
     assert!(ui.find("The tools, table 1").is_ok());
+    // a cell that may be cut has a tip, and is drawn as the others
+    assert_eq!(work::tip("Hammer"), None);
+    assert!(work::tip("Drives a nail").is_some());
     assert!(ui.find("Drives a nail").is_ok());
     drop(ui);
     shot(&app, "preview-table");
@@ -252,7 +319,12 @@ fn the_previews_drawn() {
         send(&mut app, messages);
         assert_eq!(app.zoomed, zoomed);
     }
-    let cells = at(&app, Kind::Cells);
+    let cells = app
+        .browsed
+        .records
+        .iter()
+        .position(|r| r.name.starts_with("wide.xlsx:"))
+        .unwrap();
     send(&mut app, [Message::SelectRecord(cells)]);
     assert!(!app.zoomed);
     assert!(matches!(read(&mut app, &moved), Shown::Grid(_)));
@@ -281,4 +353,54 @@ fn the_previews_drawn() {
     assert!(ui.find("Heading 1").is_err());
     drop(ui);
     shot(&app, "preview-missing");
+
+    // a run of the Index view on a directory with a picture that
+    // the engine cannot read: its path and why are drawn under the
+    // sentences of the run
+    let scans = top.path().join("scans");
+    std::fs::create_dir_all(&scans).unwrap();
+    let unread = common::png(64, 48, "unreadable-picture", |_, _| [1, 2, 3]);
+    std::fs::write(scans.join("scan.png"), unread).unwrap();
+    send(
+        &mut app,
+        [
+            Message::Entry(scans.display().to_string()),
+            Message::AddEntry,
+            Message::Tab(Tab::Index),
+        ],
+    );
+    let asked = work::Indexing {
+        model: "fake:256".into(),
+        projector: top.path().join("projector.gguf").display().to_string(),
+        ..app.indexing.clone()
+    };
+    let ran = work::index(&scans, &asked, None, &work::Stop::default(), &mut |_| {}).unwrap();
+    let lines = ran.unread();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("scan.png: "));
+    let run = app.run;
+    send(&mut app, [Message::Indexed(run, Ok(ran))]);
+    let mut ui = sim(&app);
+    assert!(
+        ui.find("1 file could not be read, and the index has no passage of it:")
+            .is_ok()
+    );
+    assert!(ui.find(lines[0].as_str()).is_ok());
+    drop(ui);
+    shot(&app, "index-unread");
+
+    // a search of that directory finds nothing, and its turn says
+    // the picture and why
+    send(&mut app, [Message::Tab(Tab::Search)]);
+    ask(&mut app, &scans, "flowers");
+    assert!(app.results.is_empty());
+    let mut ui = sim(&app);
+    assert!(ui.find("No matching records found.").is_ok());
+    assert!(
+        ui.find("1 file could not be read, and the index has no passage of it:")
+            .is_ok()
+    );
+    assert!(ui.find(lines[0].as_str()).is_ok());
+    drop(ui);
+    shot(&app, "search-unread");
 }

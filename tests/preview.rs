@@ -300,7 +300,6 @@ fn a_run_of_the_window_keeps_the_pictures_of_an_index() {
     let (asked, origin) = work::Indexing::of(&dir, None, None);
     assert_eq!(origin, work::Origin::Index);
     assert!(asked.projector.ends_with("projector.gguf"));
-    assert_eq!(asked.projector_of, "fake:256");
     let ran = work::index(&dir, &asked, None, &work::Stop::default(), &mut |_| {}).unwrap();
     assert!(!ran.summary.rebuilt);
     assert_eq!(ran.summary.images_skipped, 0);
@@ -309,18 +308,41 @@ fn a_run_of_the_window_keeps_the_pictures_of_an_index() {
     assert_eq!(picture.kind(), Kind::Picture);
     assert!(matches!(work::shown(&file, &picture), Shown::Picture(_)));
 
-    // a run with another model has no projector for it: the index is
-    // made anew without the picture, and the run says so
+    // a run whose input of the projector was emptied asks for a model
+    // without one: the index is made anew without the picture, and
+    // the run says so
     let other = work::Indexing {
-        model: "fake:128".into(),
+        projector: "  ".into(),
         ..asked.clone()
     };
     let ran = work::index(&dir, &other, None, &work::Stop::default(), &mut |_| {}).unwrap();
     assert!(ran.summary.rebuilt);
     assert_eq!(ran.summary.images_skipped, 1);
+    // a search of the directory says the picture too, on its turn,
+    // which finds the text alone
+    let found = work::search_directory(
+        &work::Engines::default(),
+        &dir,
+        &work::Asked {
+            query: "sunset beach waves".into(),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(found.images_skipped, 1);
+    assert!(found.rows.iter().all(|r| r.kind() != Kind::Picture));
+    assert_eq!(
+        work::pictures_left_out(found.images_skipped),
+        "1 picture was left out: the model was given no projector, by which it would embed \
+         a picture."
+    );
     let said = ran.sentences().join(" ");
     assert!(
-        said.contains("1 picture was left out: the model was given no projector"),
+        said.contains(
+            "1 picture was left out: the model was given no projector, by which it would \
+             embed a picture. Name one in the field of the projector over this, and run again."
+        ),
         "{said}"
     );
     // a projector that is gone is said, and nothing is written
@@ -328,12 +350,296 @@ fn a_run_of_the_window_keeps_the_pictures_of_an_index() {
     assert_eq!(again.projector, "");
     let lost = work::Indexing {
         projector: top.path().join("gone.gguf").display().to_string(),
-        projector_of: "fake:128".into(),
-        ..again
+        ..again.clone()
     };
     let before = std::fs::read(&file).unwrap();
     assert!(work::index(&dir, &lost, None, &work::Stop::default(), &mut |_| {}).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), before);
+    // the projector named again in the input, the picture is back
+    let named = work::Indexing {
+        projector: asked.projector.clone(),
+        ..again
+    };
+    let ran = work::index(&dir, &named, None, &work::Stop::default(), &mut |_| {}).unwrap();
+    assert_eq!(ran.summary.images_skipped, 0);
+    assert_eq!(first(&dir, "sunset beach waves").kind(), Kind::Picture);
+}
+
+#[test]
+fn a_projector_named_in_the_window_gives_a_new_index_its_pictures() {
+    let _alone = alone();
+    let top = top();
+    let dir = top.path().join("new");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("notes.txt"), "zebra giraffe elephant\n").unwrap();
+    let picture = common::png(64, 48, "sunset beach waves", |x, _| {
+        [200, (x * 3) as u8, 40]
+    });
+    std::fs::write(dir.join("sunset.png"), picture).unwrap();
+    let projector = top.path().join("projector.gguf");
+    std::fs::write(&projector, b"GGUF").unwrap();
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(&mut app, [Message::Picked(Some(dir.clone()))]);
+    // a directory without an index and no model that is known: the
+    // input of the projector is empty, and it is what is typed or
+    // the file that was picked
+    assert_eq!(app.indexing.projector, "");
+    send(
+        &mut app,
+        [
+            Message::Model("fake:256".into()),
+            Message::Projector("typed".into()),
+            Message::PickedProjector(None),
+        ],
+    );
+    assert_eq!(app.indexing.projector, "typed");
+    send(
+        &mut app,
+        [Message::PickedProjector(Some(projector.clone()))],
+    );
+    assert_eq!(app.indexing.projector, projector.display().to_string());
+    // a run with these inputs embeds the picture
+    let ran = work::index(
+        &dir,
+        &app.indexing,
+        None,
+        &work::Stop::default(),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(ran.summary.images_skipped, 0);
+    assert_eq!(first(&dir, "sunset beach waves").kind(), Kind::Picture);
+    // the model of these inputs has its projector, which the next
+    // directory without an index is offered while its file is there
+    let last = app.indexing.model();
+    assert_eq!(last.projector, projector.display().to_string());
+    let next = top.path().join("next");
+    std::fs::create_dir_all(&next).unwrap();
+    let (offered, origin) = work::Indexing::of(&next, None, Some(&last));
+    assert_eq!(origin, work::Origin::Last);
+    assert_eq!(offered.projector, last.projector);
+    std::fs::remove_file(&projector).unwrap();
+    let (offered, _) = work::Indexing::of(&next, None, Some(&last));
+    assert_eq!(
+        (offered.model.as_str(), offered.projector.as_str()),
+        ("fake:256", "")
+    );
+}
+
+#[test]
+fn a_picture_that_cannot_be_read_is_said_with_its_reason() {
+    let _alone = alone();
+    let top = top();
+    let dir = top.path().join("scans");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("notes.txt"), "zebra giraffe elephant\n").unwrap();
+    // a picture that the engine of the tests cannot read, as the
+    // engine cannot read one whose bytes are no picture
+    let unread = common::png(64, 48, "unreadable-picture", |_, _| [1, 2, 3]);
+    std::fs::write(dir.join("scan.png"), unread).unwrap();
+    let projector = top.path().join("projector.gguf");
+    std::fs::write(&projector, b"GGUF").unwrap();
+    let asked = work::Indexing {
+        model: "fake:256".into(),
+        projector: projector.display().to_string(),
+        ..work::Indexing::of(&dir, None, None).0
+    };
+    let run = || work::index(&dir, &asked, None, &work::Stop::default(), &mut |_| {}).unwrap();
+
+    // the run ends well, and says the file and why after its
+    // sentences; the picture is none that the model left out
+    let ran = run();
+    assert_eq!(ran.summary.images_skipped, 0);
+    let said = ran.sentences();
+    assert_eq!(
+        said.last().map(String::as_str),
+        Some("1 file could not be read, and the index has no passage of it:")
+    );
+    let lines = ran.unread();
+    assert_eq!(lines.len(), 1);
+    let reason = &ran.summary.skipped[0].reason;
+    assert!(!reason.is_empty());
+    assert_eq!(lines[0], format!("scan.png: {reason}"));
+
+    // a run that finds nothing changed says it still
+    let again = run();
+    assert_eq!(again.summary.embedded, 0);
+    assert_eq!(again.sentences().last(), said.last());
+    assert_eq!(again.unread(), lines);
+
+    // the window has the line under the sentences of the run
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(&mut app, [Message::Picked(Some(dir.clone()))]);
+    let number = app.run;
+    send(&mut app, [Message::Indexed(number, Ok(again))]);
+    assert_eq!(app.summary.as_ref().map(work::Ran::unread), Some(lines));
+
+    // a second file that cannot be read is counted with the first
+    let other = common::png(8, 8, "unreadable-picture", |_, _| [9, 9, 9]);
+    std::fs::write(dir.join("other.png"), other).unwrap();
+    let two = run();
+    assert_eq!(
+        two.sentences().last().map(String::as_str),
+        Some("2 files could not be read, and the index has no passage of them:")
+    );
+    assert_eq!(two.unread().len(), 2);
+    std::fs::remove_file(dir.join("other.png")).unwrap();
+
+    // the picture written again as one that is read: nothing is said
+    // of it any more, and it is found
+    let good = common::png(64, 48, "sunset beach waves", |_, _| [1, 2, 3]);
+    std::fs::write(dir.join("scan.png"), good).unwrap();
+    let repaired = run();
+    assert!(repaired.unread().is_empty());
+    assert!(
+        repaired
+            .sentences()
+            .iter()
+            .all(|s| !s.contains("could not be read")),
+    );
+    assert_eq!(first(&dir, "sunset beach waves").kind(), Kind::Picture);
+}
+
+#[test]
+fn a_search_says_the_picture_that_its_refresh_could_not_read() {
+    let _alone = alone();
+    let top = top();
+    let dir = top.path().join("scans");
+    std::fs::create_dir_all(&dir).unwrap();
+    let good = common::png(64, 48, "flowers in a field", |_, _| [1, 2, 3]);
+    std::fs::write(dir.join("scan.png"), &good).unwrap();
+    let projector = top.path().join("projector.gguf");
+    std::fs::write(&projector, b"GGUF").unwrap();
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(&mut app, [Message::Picked(Some(dir.clone()))]);
+    let asked = work::Indexing {
+        model: "fake:256".into(),
+        projector: projector.display().to_string(),
+        ..app.indexing.clone()
+    };
+    // a run of the Index view, and a search as the thread of the
+    // window does it
+    let index = |app: &mut App| {
+        let ran = work::index(&dir, &asked, None, &work::Stop::default(), &mut |_| {});
+        let run = app.run;
+        send(app, [Message::Indexed(run, ran)]);
+    };
+    let search = |app: &mut App| {
+        send(app, [Message::Query("flowers".into()), Message::Search]);
+        let found = work::search_directory(app.engines(), &dir, &app.asked, None).unwrap();
+        let session = app.session;
+        send(app, [Message::Found(session, Ok(found.clone()))]);
+        found
+    };
+    index(&mut app);
+    assert!(app.summary.as_ref().unwrap().unread().is_empty());
+    // a search that finds the directory as it was writes nothing,
+    // and what the run said is still said
+    let found = search(&mut app);
+    assert_eq!(found.rows.len(), 1);
+    assert!(!found.wrote && found.skipped.is_empty());
+    assert!(app.summary.is_some());
+
+    // the picture written again as one that cannot be read: the
+    // search refreshes the index, finds nothing, and says the file
+    // and why; what the run before said of the index is let go
+    let bad = common::png(64, 48, "unreadable-picture", |_, _| [1, 2, 3]);
+    std::fs::write(dir.join("scan.png"), bad).unwrap();
+    let found = search(&mut app);
+    assert_eq!(found.refresh, work::Refresh::Done);
+    assert!(found.rows.is_empty() && found.wrote);
+    assert_eq!(found.skipped.len(), 1);
+    assert_eq!(found.skipped[0].0, "scan.png");
+    assert!(!found.skipped[0].1.is_empty());
+    let lines = found.skipped_lines();
+    assert_eq!(lines, [format!("scan.png: {}", found.skipped[0].1)]);
+    assert_eq!(app.summary, None);
+    assert_eq!(
+        app.selected_found().map(work::Found::skipped_lines),
+        Some(lines.clone())
+    );
+    // a search without a refresh says it of the index as it is
+    send(&mut app, [Message::Stale(true)]);
+    let stale = search(&mut app);
+    assert_eq!(stale.refresh, work::Refresh::LeftOut);
+    assert_eq!(stale.skipped_lines(), lines);
+    send(&mut app, [Message::Stale(false)]);
+
+    // a run of the Index view says it too; the picture repaired, a
+    // search finds it, says nothing of it, and the run that said it
+    // could not be read is said no more
+    index(&mut app);
+    assert_eq!(app.summary.as_ref().unwrap().unread(), lines);
+    std::fs::write(dir.join("scan.png"), &good).unwrap();
+    let found = search(&mut app);
+    assert_eq!(found.rows.len(), 1);
+    assert!(found.wrote && found.skipped.is_empty());
+    assert_eq!(app.summary, None);
+}
+
+/// A name of a file may end with a space on Unix; Windows takes the
+/// space off the name.
+#[cfg(unix)]
+#[test]
+fn a_projector_whose_name_ends_with_a_space_is_named_as_it_is() {
+    let _alone = alone();
+    let top = top();
+    let dir = top.path().join("album");
+    std::fs::create_dir_all(&dir).unwrap();
+    let picture = common::png(64, 48, "sunset beach waves", |_, _| [1, 2, 3]);
+    std::fs::write(dir.join("sunset.png"), picture).unwrap();
+    // two projectors of other bytes, whose names differ by the space
+    // at the end of the first
+    let spaced = format!("{} ", top.path().join("projector.gguf").display());
+    let bare = spaced.trim().to_string();
+    std::fs::write(&spaced, b"GGUF with a space").unwrap();
+    std::fs::write(&bare, b"GGUF without one").unwrap();
+    let asked = work::Indexing {
+        model: "fake:256".into(),
+        projector: spaced.clone(),
+        ..work::Indexing::of(&dir, None, None).0
+    };
+    assert_eq!(asked.projector(), spaced);
+    work::index(&dir, &asked, None, &work::Stop::default(), &mut |_| {}).unwrap();
+    // the inputs of the index have the name as it is, and a run with
+    // them is of the same projector: the index is not made anew
+    let (again, origin) = work::Indexing::of(&dir, None, None);
+    assert_eq!(origin, work::Origin::Index);
+    assert_eq!(again.projector, spaced);
+    let ran = work::index(&dir, &again, None, &work::Stop::default(), &mut |_| {}).unwrap();
+    assert!(!ran.summary.rebuilt);
+    assert_eq!((ran.summary.embedded, ran.summary.images_skipped), (0, 0));
+    // the settings keep it so, and the next directory is offered it
+    let last = again.model();
+    assert_eq!(last.projector, spaced);
+    let file = top.path().join("config/gui.json");
+    let settings = aildb_desktop::settings::Settings {
+        last: Some(last),
+        ..Default::default()
+    };
+    settings.save(&file).unwrap();
+    let read = aildb_desktop::settings::Settings::load(&file);
+    let next = top.path().join("next");
+    std::fs::create_dir_all(&next).unwrap();
+    let (offered, _) = work::Indexing::of(&next, None, read.last.as_ref());
+    assert_eq!(offered.projector, spaced);
+    // the file of that name gone, the other is not taken in its
+    // place: the name is as it was, the run fails for the file that
+    // is not there, and the index is as it was, byte for byte
+    let index_file = work::file_of(&dir);
+    let before = std::fs::read(&index_file).unwrap();
+    std::fs::remove_file(&spaced).unwrap();
+    assert_eq!(again.projector(), spaced);
+    assert_eq!(again.model().projector, spaced);
+    let failed = work::index(&dir, &again, None, &work::Stop::default(), &mut |_| {}).unwrap_err();
+    assert!(failed.contains("projector.gguf "), "{failed}");
+    assert_eq!(std::fs::read(&index_file).unwrap(), before);
+    // blanks alone are no projector
+    let none = work::Indexing {
+        projector: " \t".into(),
+        ..again.clone()
+    };
+    assert_eq!(none.projector(), "");
 }
 
 #[test]
@@ -1133,4 +1439,72 @@ fn a_small_picture_is_held_while_a_result_has_it() {
     assert_eq!(app.thumbs_held(), 1);
     send(&mut app, [Message::Remove(dir.clone())]);
     assert_eq!(app.thumbs_held(), 0);
+}
+
+#[test]
+fn a_cell_that_may_be_cut_has_a_tip() {
+    // a cell of few characters on one line is read as it is drawn
+    assert_eq!(work::tip(""), None);
+    assert_eq!(work::tip("0123456789"), None);
+    assert_eq!(work::tip("ação àéîõü"), None);
+    // one of more says the whole of it, and so does one of two lines
+    assert_eq!(work::tip("01234567890").as_deref(), Some("01234567890"));
+    assert_eq!(work::tip("a\nb").as_deref(), Some("a\nb"));
+    // and a short one with tabs, which are drawn wide
+    let tabs = "A\t\t\t\t\t\t\t\tZ";
+    assert_eq!(tabs.chars().count(), work::FITS);
+    assert_eq!(work::tip(tabs).as_deref(), Some(tabs));
+    // up to the most characters of a tip, and then a sign that it
+    // goes on
+    let most = "é".repeat(work::TIP);
+    assert_eq!(work::tip(&most).as_deref(), Some(most.as_str()));
+    let more = work::tip(&format!("{most}é")).unwrap();
+    assert_eq!(more, format!("{most}…"));
+    // and up to the most lines of one: a tip is not scrolled, so a
+    // cell of many lines says its first ones and that it goes on
+    let lines: Vec<String> = (1..=75).map(|n| format!("row {n}")).collect();
+    let said = work::tip(&lines.join("\n")).unwrap();
+    assert_eq!(said, format!("{}…", lines[..work::TIP_LINES].join("\n")));
+    let fits = lines[..work::TIP_LINES].join("\n");
+    assert_eq!(work::tip(&fits).as_deref(), Some(fits.as_str()));
+}
+
+#[test]
+fn a_cell_that_is_pressed_has_its_whole_text() {
+    let lines: Vec<String> = (1..=75).map(|n| format!("row {n}")).collect();
+    let long = lines.join("\n");
+    let sheet = work::Grid {
+        columns: vec!["A".into(), "B".into()],
+        head: Some((1, vec!["Name".into(), "Notes".into()])),
+        rows: vec![(7, vec!["bolt".into(), long.clone()])],
+        ..Default::default()
+    };
+    // a cell is found by the number of its row and its column, among
+    // the headings and the rows, and named as a sheet names it
+    assert_eq!(sheet.cell(7, 1), Some(long.as_str()));
+    assert!(sheet.cell(7, 1).unwrap().ends_with("row 75"));
+    assert_eq!(sheet.cell(1, 0), Some("Name"));
+    assert_eq!(sheet.cell(7, 2), None);
+    assert_eq!(sheet.cell(8, 0), None);
+    assert_eq!(sheet.named(7, 1), "B7");
+    // a table of a document has no letters
+    let table = work::Grid {
+        columns: Vec::new(),
+        ..sheet.clone()
+    };
+    assert_eq!(table.named(7, 1), "Row 7, column 2");
+
+    // the window keeps the cell that was pressed, lets it go when
+    // it is pressed again or closed, and with the preview of
+    // another record
+    let top = top();
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(&mut app, [Message::Cell(7, 1)]);
+    assert_eq!(app.cell, Some((7, 1)));
+    send(&mut app, [Message::Cell(7, 1)]);
+    assert_eq!(app.cell, None);
+    send(&mut app, [Message::Cell(7, 1), Message::Cell(1, 0)]);
+    assert_eq!(app.cell, Some((1, 0)));
+    send(&mut app, [Message::CloseCell]);
+    assert_eq!(app.cell, None);
 }

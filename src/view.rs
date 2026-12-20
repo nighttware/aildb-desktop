@@ -3,8 +3,8 @@
 //! clean icon-driven tool views for Index, Browser, Build and MCP.
 
 use iced::widget::{
-    Column, Id, button, checkbox, column, container, image, pick_list, progress_bar, row,
-    scrollable, space, text, text_input, tooltip,
+    Column, Id, button, checkbox, column, container, image, mouse_area, pick_list, progress_bar,
+    row, scrollable, space, text, text_input, tooltip,
 };
 use iced::{Alignment, Element, Font, Length, Padding};
 
@@ -250,19 +250,54 @@ struct Read<'a> {
     /// whether it is zoomed and panned.
     picture: Option<&'a image::Handle>,
     zoomed: bool,
+    /// The cell of a grid whose whole text is shown under it.
+    cell: Option<(u64, usize)>,
+}
+
+/// The most height of the list of the files that a run could not
+/// read, which is scrolled where they are more.
+const UNREAD: f32 = 168.0;
+
+/// The files that could not be read, each a line of its path and
+/// why, in a list of `UNREAD` points at the most.
+fn unread_list<'a>(unread: Vec<String>, id: &'static str) -> El<'a> {
+    let mut lines = column![].spacing(4).padding(Padding::ZERO.right(14));
+    for line in unread {
+        lines = lines.push(
+            text(line)
+                .size(12)
+                .line_height(1.4)
+                .style(theme::secondary_text),
+        );
+    }
+    container(
+        scrollable(lines)
+            .width(Length::Fill)
+            .style(theme::subtle_scrollable)
+            .id(Id::new(id)),
+    )
+    .max_height(UNREAD)
+    .into()
 }
 
 /// The width of a cell of a grid and of the number of its row.
 const CELL: f32 = 150.0;
 const GUTTER: f32 = 46.0;
+/// The most width of the tip of a cell, in which its text is wrapped.
+const TIP_WIDTH: f32 = 420.0;
+/// The most height of the text of a cell that was pressed, under its
+/// grid, which is scrolled where the cell says more.
+const WHOLE: f32 = 180.0;
 /// The height of a line of a grid, whatever its cells say.
 const LINE: f32 = 26.0;
 
 /// The cells of a sheet or of a table: the letters of the columns
 /// and the headings, which stay in view, over the rows, which are
 /// scrolled, those of the record marked. The whole is scrolled
-/// sideways, so the headings stay over their columns.
-fn grid_view<'a>(grid: &'a work::Grid) -> El<'a> {
+/// sideways, so the headings stay over their columns. A cell that may
+/// be cut says its beginning under the pointer, and a press of it has
+/// its whole text under the grid, in a pane that is scrolled.
+fn grid_view<'a>(grid: &'a work::Grid, pressed: Option<(u64, usize)>) -> El<'a> {
     let wide = grid
         .head
         .iter()
@@ -274,7 +309,8 @@ fn grid_view<'a>(grid: &'a work::Grid) -> El<'a> {
     let total = GUTTER + CELL * wide as f32;
     // a line of the grid: what is at its left, its cells, and how
     // they are drawn
-    let line = |left: String, cells: &'a [String], head: bool, marked: bool| -> El<'a> {
+    let line = |number: Option<u64>, cells: &'a [String], head: bool, marked: bool| -> El<'a> {
+        let left = number.map(|n| n.to_string()).unwrap_or_default();
         let style = move |t: &iced::Theme| match (head, marked) {
             (true, _) => theme::grid_head(t),
             (false, true) => theme::grid_marked(t),
@@ -295,30 +331,45 @@ fn grid_view<'a>(grid: &'a work::Grid) -> El<'a> {
         ];
         for i in 0..wide {
             let said = cells.get(i).map(String::as_str).unwrap_or("");
-            line = line.push(
-                container(text(said).size(12).wrapping(text::Wrapping::None))
-                    .width(Length::Fixed(CELL))
-                    .height(Length::Fixed(LINE))
-                    .align_y(Alignment::Center)
-                    .padding([0, 8])
-                    .clip(true)
-                    .style(style),
-            );
+            let cell: El<'a> = container(text(said).size(12).wrapping(text::Wrapping::None))
+                .width(Length::Fixed(CELL))
+                .height(Length::Fixed(LINE))
+                .align_y(Alignment::Center)
+                .padding([0, 8])
+                .clip(true)
+                .style(style)
+                .into();
+            // a cell that may be cut says the whole of it under the
+            // pointer
+            line = line.push(match (work::tip(said), number) {
+                (Some(begins), Some(number)) => mouse_area(tooltip(
+                    cell,
+                    container(text(begins).size(12).wrapping(text::Wrapping::WordOrGlyph))
+                        .max_width(TIP_WIDTH)
+                        .padding([5, 9])
+                        .style(theme::tooltip_box),
+                    tooltip::Position::FollowCursor,
+                ))
+                .interaction(iced::mouse::Interaction::Pointer)
+                .on_press(Message::Cell(number, i))
+                .into(),
+                _ => cell,
+            });
         }
         line.into()
     };
     let mut over = column![];
     if !grid.columns.is_empty() {
-        over = over.push(line(String::new(), &grid.columns, true, false));
+        over = over.push(line(None, &grid.columns, true, false));
     }
     if let Some((number, cells)) = &grid.head {
         let marked = (grid.marked.0..=grid.marked.1).contains(number);
-        over = over.push(line(number.to_string(), cells, !marked, marked));
+        over = over.push(line(Some(*number), cells, !marked, marked));
     }
     let mut rows = column![];
     for (number, cells) in &grid.rows {
         let marked = (grid.marked.0..=grid.marked.1).contains(number);
-        rows = rows.push(line(number.to_string(), cells, false, marked));
+        rows = rows.push(line(Some(*number), cells, false, marked));
     }
     let table = column![
         over,
@@ -345,6 +396,43 @@ fn grid_view<'a>(grid: &'a work::Grid) -> El<'a> {
     ]
     .spacing(8)
     .height(Length::Fill);
+    // the whole text of the cell that was pressed, which a tip has
+    // no room for and does not scroll
+    let whole = pressed.and_then(|(row, column)| Some((row, column, grid.cell(row, column)?)));
+    if let Some((row, column, said)) = whole {
+        all = all.push(
+            container(
+                column![
+                    row![
+                        text(grid.named(row, column))
+                            .size(12)
+                            .style(theme::secondary_text),
+                        space().width(Length::Fill),
+                        button(text("Close cell").size(11))
+                            .padding([2, 8])
+                            .style(theme::ghost_button(false))
+                            .on_press(Message::CloseCell),
+                    ]
+                    .align_y(Alignment::Center),
+                    container(
+                        scrollable(
+                            container(text(said).size(12).wrapping(text::Wrapping::WordOrGlyph))
+                                .width(Length::Fill)
+                                .padding(Padding::ZERO.right(14)),
+                        )
+                        .width(Length::Fill)
+                        .style(theme::subtle_scrollable)
+                        .id(Id::new("grid-cell")),
+                    )
+                    .max_height(WHOLE),
+                ]
+                .spacing(6),
+            )
+            .padding([8, 12])
+            .width(Length::Fill)
+            .style(theme::card),
+        );
+    }
     if grid.cut {
         all = all.push(
             text("The file has more rows or columns than are shown here.")
@@ -476,7 +564,9 @@ fn document_preview<'a>(
             let content: El = match (read.picture, r.shown()) {
                 // the cells of a sheet or of a table, once they
                 // were read: the text of the record until then
-                _ if grid.is_some() => grid.map_or_else(|| space().into(), grid_view),
+                _ if grid.is_some() => {
+                    grid.map_or_else(|| space().into(), |g| grid_view(g, read.cell))
+                }
                 // a passage of a document under its heading, its
                 // paragraphs wrapped at the width of the pane
                 _ if r.passage().is_some() => {
@@ -686,6 +776,7 @@ impl App {
             shown: self.shown(),
             picture: self.picture(),
             zoomed: self.zoomed,
+            cell: self.cell,
         }
     }
 
@@ -1613,6 +1704,54 @@ impl App {
             );
         }
 
+        // the files that the index has no record of because they
+        // could not be read: said on the turn, which may have found
+        // nothing for that
+        let skipped = found.skipped_lines();
+        if !skipped.is_empty() {
+            block = block.push(
+                container(
+                    column![
+                        row![
+                            icon(Icon::Alert, 13.0, Tone::Danger),
+                            text(work::could_not_be_read(skipped.len())).size(12),
+                        ]
+                        .spacing(7)
+                        .align_y(Alignment::Center),
+                        unread_list(skipped, "search-unread"),
+                    ]
+                    .spacing(6),
+                )
+                .padding([6, 10])
+                .width(Length::Fill)
+                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
+            );
+        }
+
+        // the pictures that the index has no record of for the lack
+        // of a projector: said on the turn, which may have found
+        // nothing for that
+        if found.images_skipped > 0 {
+            block = block.push(
+                container(
+                    row![
+                        icon(Icon::Alert, 13.0, Tone::Danger),
+                        text(format!(
+                            "{} Name one in the field of the projector of the Index view, \
+                             and index the directory again.",
+                            work::pictures_left_out(found.images_skipped)
+                        ))
+                        .size(12),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                )
+                .padding([6, 10])
+                .width(Length::Fill)
+                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
+            );
+        }
+
         // how a score is read, once: under the turn that is last
         if shown > 0 && turn_idx + 1 == self.turns.len() {
             let model = match found.model.as_str() {
@@ -1821,6 +1960,30 @@ impl App {
                 .push(
                     row![
                         field(
+                            "Projector of a model of images (optional)",
+                            "/path/to/mmproj.gguf",
+                            &i.projector,
+                            Message::Projector
+                        )
+                        .width(Length::Fill),
+                        button(
+                            row![
+                                icon(Icon::Folder, 14.0, Tone::Secondary),
+                                text("Browse").size(13),
+                            ]
+                            .spacing(7)
+                            .align_y(Alignment::Center),
+                        )
+                        .padding([9, 14])
+                        .style(theme::secondary_button)
+                        .on_press(Message::PickProjector),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::End),
+                )
+                .push(
+                    row![
+                        field(
                             "Document prefix",
                             "search_document: ",
                             &i.document_prefix,
@@ -1969,6 +2132,13 @@ impl App {
             let mut said = column![].spacing(6);
             for sentence in ran.sentences() {
                 said = said.push(text(sentence).size(13).line_height(1.4));
+            }
+            // the files that could not be read, each with why, in a
+            // list of its own height, so that many of them leave the
+            // sentences in view
+            let unread = ran.unread();
+            if !unread.is_empty() {
+                said = said.push(unread_list(unread, "index-unread"));
             }
             content = content.push(
                 container(said)
