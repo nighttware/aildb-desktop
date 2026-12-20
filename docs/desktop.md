@@ -235,7 +235,16 @@ time is hours, minutes and seconds, the thousandths left out: the
 second an interval begins in and the one by which it has ended. The
 tags of the preview go on in a second line where the pane is
 narrow, beside its buttons. The preview of a scene draws its frame,
-as the model was given it, which `Zoom` zooms as a picture. It is
+as the model was given it, which `Zoom` zooms as a picture: as the
+video is shown, also where its file stores it on its side and says
+a turn, as a telephone that is held upright does, since the engine
+of 2026-12-19 gives it so. A video in which something changes
+within a shot has a scene each two seconds of it since that
+engine, where it had one of the shot, and what is shown for less
+and is gone, or is there until a cut or until the video ends, has
+a scene that begins with it. An index that an engine of before 2026-12-20 wrote
+has the scenes of its videos made again by the next run of the
+Index view, and nothing is heard again. It is
 read from the copy of the video that the index keeps, as every
 other preview is, so an index that was moved from its directory
 draws it, and so does one whose video was written again or is
@@ -473,7 +482,10 @@ Index view of such a directory, with the line of a run that hears.
 `tests/media.rs` has the frame of each scene too, of its colour,
 from an index that keeps the bytes of its files and from one that
 does not, and what is said of an index that was moved, of a video
-that is gone and of one of other bytes.
+that is gone and of one of other bytes; and the frame of a video
+that is stored on its side, drawn upright from the copy in the
+index, from an index that was moved and from the video in the
+directory.
 `make
 shots` writes each as a PNG file. A view is drawn twice there: the
 renderer gives a picture of 2 MiB of points or more to a thread of

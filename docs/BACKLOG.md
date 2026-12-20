@@ -520,3 +520,43 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The window of the installer has an icon on Linux, by a
   desktop entry that is there while the window is open
   (2026-12-19, `docs/install.md`).
+- [x] The installer offers a model of speech (2026-12-19): a line
+  of the step of the options and `--speech-model`, Whisper small
+  for the processor and Whisper large-v3-turbo of 5 bits for a
+  card, each with its size, what it asks of a machine and its
+  licence, agreed to by itself; fetched beside the model and kept
+  in the settings as its `speech_model` (`docs/install.md`).
+- [x] The note of a model that was not fetched names the parts of
+  its own files alone (2026-12-19, `docs/install.md`).
+- [x] A fetch that was ended asks no server, and the model of
+  speech is not begun after it: its note says that it was stopped
+  (2026-12-19, `docs/install.md`).
+- [x] The engine that gives a frame of a video as it is shown and
+  a scene of each two seconds of a shot that changes, at the
+  revision `44ab833` of aildb (2026-12-19): the preview of a scene
+  of a video that is stored on its side is upright, and an index
+  that an older engine wrote has its scenes made again by the next
+  run of the Index view, with nothing heard again
+  (`docs/desktop.md`, `tests/media.rs`).
+- [x] The engine that gives a frame of what a video shows for
+  less than two seconds, at the revision `c046611` of aildb
+  (2026-12-19): a thing that is in one of the frames that are
+  looked at and gone at the next has a scene of its own, which
+  the Search view finds and shows, where the engine of `44ab833`
+  had no frame of it before the first two seconds of a scene. The
+  scenes of an index of that engine are not made again by a run:
+  the reader has the same number (`docs/desktop.md`).
+- [x] The engine whose reader of the pictures has the number 3,
+  at the revision `415ea80` of aildb (2026-12-20): an index that the
+  engine of `44ab833` or of `c046611` wrote has the scenes of its
+  videos made again by the next run of the Index view, with
+  nothing heard again, and what a video shows from within its last
+  two seconds to its end has a scene too (`docs/desktop.md`).
+- [x] The engine whose reader of the pictures has the number 4,
+  at the revision `1ae845a` of aildb (2026-12-20): what a video shows
+  until a cut has a scene, and an index that an engine of the
+  number 3 wrote, that of `415ea80`, has its scenes made again by
+  the next run of the Index view (`docs/desktop.md`).
+- [x] The models are a step of the installer, before the options:
+  no step is longer than the window, which is 900 by 720 again
+  (2026-12-19, `docs/install.md`).

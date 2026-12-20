@@ -6,7 +6,8 @@
 //! out for the lack of one, and of a track that was not read whole.
 //! And the frame of a scene, which the preview reads from the copy
 //! of the video in the index or from the video in the directory of
-//! the index, and which is let go of when it is not in view. With the engines of the tests and
+//! the index, as the video is shown where it is stored turned, and
+//! which is let go of when it is not in view. With the engines of the tests and
 //! the files of `tests/media`, so the file is compiled with the
 //! decoders of video too.
 #![cfg(all(feature = "fake-embedder", feature = "video"))]
@@ -509,6 +510,68 @@ fn the_frame_of_a_scene_is_read_from_the_video_of_the_directory() {
 /// The preview of a scene that is not in view any more is told to
 /// end, and the record in view is read when it has: the frame of a
 /// late scene of a long video does not keep the next waiting.
+/// A video that a telephone stores on its side and says is to be
+/// turned, `corners-90.mp4` of the `tests/media` of aildb, indexed
+/// with the bytes of its file kept or not.
+fn turned(top: &Path, store: bool) -> std::path::PathBuf {
+    let dir = top.join(if store { "kept" } else { "bare" });
+    std::fs::create_dir_all(&dir).unwrap();
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media");
+    std::fs::copy(kept.join("corners-90.mp4"), dir.join("corners-90.mp4")).unwrap();
+    let projector = top.join("projector.gguf");
+    std::fs::write(&projector, b"GGUF").unwrap();
+    let options = aildb::index::Options {
+        model: Some("fake:256".into()),
+        projector: Some(projector.display().to_string()),
+        store: Some(store),
+        ..Default::default()
+    };
+    aildb::index::run(&dir, &options, &mut |_| {}).unwrap();
+    dir
+}
+
+/// The frame of a scene of a video that is shown turned is drawn as
+/// the video is shown, 64 by 48 points with the red corner at the
+/// top on the left, the green on the right, the blue at the bottom
+/// on the left and the yellow on the right: from the copy in the
+/// index, also when the index was moved, and from the video in the
+/// directory of an index that keeps no copy.
+#[test]
+fn the_frame_of_a_video_that_is_turned_is_drawn_as_it_is_shown() {
+    let _alone = alone();
+    let top = tempfile::tempdir().unwrap();
+    let corners = |pixels: &work::Pixels| {
+        let at = |x: u32, y: u32| {
+            let at = ((y * pixels.width + x) * 4) as usize;
+            let (r, g, b) = (pixels.rgba[at], pixels.rgba[at + 1], pixels.rgba[at + 2]);
+            (r > 128, g > 128, b > 128)
+        };
+        let (right, bottom) = (pixels.width - 4, pixels.height - 4);
+        [at(3, 3), at(right, 3), at(3, bottom), at(right, bottom)]
+    };
+    let shown = [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (true, true, false),
+    ];
+    for store in [true, false] {
+        let dir = turned(top.path(), store);
+        let file = work::file_of(&dir);
+        let scene = found(&dir, "red").remove(0);
+        assert_eq!(scene.kind(), Kind::Scene);
+        let pixels = frame(&file, &scene);
+        assert_eq!((pixels.width, pixels.height), (64, 48), "{store}");
+        assert_eq!(corners(&pixels), shown, "{store}");
+        if store {
+            let moved = top.path().join("moved.aildb");
+            std::fs::copy(&file, &moved).unwrap();
+            std::fs::remove_file(dir.join("corners-90.mp4")).unwrap();
+            assert!(frame(&moved, &scene) == pixels);
+        }
+    }
+}
+
 #[test]
 fn a_preview_that_is_not_in_view_is_told_to_end() {
     use std::sync::atomic::Ordering;

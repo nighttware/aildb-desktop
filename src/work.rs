@@ -1619,6 +1619,8 @@ impl Indexing {
             integers: Some(self.integers),
             engine: engine_on(device),
             stop: None,
+            // the window of the scenes is the one of the engine
+            scene_window_ms: None,
         })
     }
 }
