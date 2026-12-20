@@ -44,8 +44,8 @@ preview in Search and Browser so a record can be inspected in either
 view without opening another program.
 
 - [ ] Name the engine by the tag `v0.4.0` once it is given: it is
-  named by the revision `b7be52b` of the branch
-  `pictures-and-short-chunks`.
+  named by the revision `84c50e6` of the branch `audio-and-video`,
+  which the pull request 69 of aildb has.
 - [ ] Look at the previews in a window on a screen: the wheel and
   the pointer on a zoomed picture, the two scroll bars of a grid, the
   tip of a cell that is cut and the scroll bar of the pane of a cell
@@ -56,21 +56,19 @@ view without opening another program.
 Find and play the passage or scene that matched a search. The
 implementation suggestions below are open for review.
 
-- [ ] Follow a revision of aildb with timed results until v0.4.0 is
-  tagged. Read the interval in milliseconds, the kind of match
-  (`speech` or `visual`) and the representative frame time from the
-  library in both Search and Browser.
-- [ ] In Index, show which tracks the engine can process. Let the
-  reader select a local transcription model, visual indexing and
-  the segmentation settings the engine offers. Show progress during
-  decoding, transcription and frame processing, allow cancellation
-  and explain skipped files and tracks.
+- [ ] In Index, show which tracks of a file the engine can process
+  before a run, and let the reader turn visual indexing off for a
+  model that embeds pictures. Show progress while the frames of a
+  video are decoded: the line says the files, the chunks and what
+  was heard. The engine offers no setting of the segmentation yet.
 - [ ] Offer an optional multilingual speech model in the installer.
   Show its download size, hardware requirements and licence before
   fetching it. Allow an existing local model to be used offline.
-- [ ] Show the interval and kind of match on each result card, with
-  the transcript or a thumbnail of the matching frame when available.
-  Load thumbnails off the UI thread and discard stale results.
+- [ ] Show a thumbnail of the matching frame on the card of a
+  scene: the preview draws the frame since 2026-12-19, from the
+  copy of the video in the index or from the video in the
+  directory, decoded from its beginning, which is too much for
+  every card of a turn. It waits for the engine to seek in a video.
 - [ ] Read the stored original through the engine with bounded
   buffers, even after the index moves. With `--store off`, use the
   local file under the source directory only after checking its

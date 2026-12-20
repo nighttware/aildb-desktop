@@ -72,13 +72,14 @@ server, while one that the installation needs is missing.
 |---|---|---|
 | aildb, aildb-desktop and the installer | Apache License 2.0, `LICENSE` | always |
 | llama.cpp | MIT License, in `NOTICE` | always |
+| whisper.cpp, Symphonia, OpenH264 and libvpx, which hear a recording and read a video | MIT License, Mozilla Public License 2.0, BSD 2-Clause and BSD 3-Clause, in `NOTICE` | always |
 | The crates compiled into the executables | each its own, in `THIRD-PARTY` | always |
 | The libraries of NVIDIA CUDA | the agreement of NVIDIA for its development kits | for the variant `cuda` |
 | The model nomic-embed-text v1.5 | Apache License 2.0 | when it is fetched |
 | The model Qwen3-Embedding-0.6B | Apache License 2.0 | when it is fetched |
 | The model Qwen3-VL-Embedding-2B and its projector, as the files of GGUF that gorse-io publishes | Apache License 2.0 | when it is fetched |
 
-The first three are one agreement, the second step of the window;
+The first four are one agreement, the second step of the window;
 the others are asked where the variant and the model are chosen.
 The agreement to the licence of a model is to that of the model
 that the answer chooses then: it is asked again when the answer is
@@ -742,6 +743,20 @@ has is kept, and a program that was moved gets its name back if the
 name is free. The desktop entry has an action `Uninstall aildb`
 that runs it.
 
+On Linux the window of the installer has an icon of its own since
+2026-12-19. A shell shows a window with the icon of the desktop
+entry of its name, and the installer has none before it installs:
+while its window is open it keeps `aildb-installer.desktop` and
+`aildb-installer.svg` in `applications` of `$XDG_DATA_HOME`, an
+entry that is among no applications (`NoDisplay`) and names the
+icon by its path, and the window names itself `aildb-installer`.
+The two are taken away when the window is closed, and are no part
+of an installation or of its manifest; an installer that is killed
+leaves them, and the next one writes them again and takes them
+away. Where they cannot be written the window has no icon, as
+before. `installer/tests/system_shown.rs` has the two files written
+and taken away.
+
 The installer writes over nothing that it did not write. A file
 that is in the directory of the files already, under a name of the
 payload, of the manifest, of the licences or of the uninstaller, and
@@ -1251,10 +1266,11 @@ another installer is at work in the directory.
 taken out of git into `build/dist/src`; the engine is the revision
 of aildb that `Cargo.lock` has, which cargo fetches. For each
 variant of `VARIANTS` the window and the command are built with the
-features of the variant, both from this workspace, so that llama.cpp
+features of the usual build, `llama,whisper,video`, and the one of
+the variant, both from this workspace, so that llama.cpp
 is compiled once for the two and they are of one `Cargo.lock`, and
 packed with `LICENSE`, `NOTICE` and `BUILD`, which says the versions,
-the revisions and how it was built. Then the installer is built with
+the revisions, how it was built and with which features. Then the installer is built with
 `AILDB_PAYLOAD_DIR` naming those archives, which `installer/build.rs`
 puts into it.
 
@@ -1535,3 +1551,14 @@ or by hand: the tests fetch from servers of their own, and what was
 asked of the address is its headers. The window was not opened on a
 display, and no index was made with the pair by a window that an
 installer installed.
+
+On 2026-12-19, on Linux x86-64 with docker 29.10.2, `make dist
+VARIANTS=cpu` built the installer at `5b4219b`, 27585767 bytes, with
+the engine at `64a8764`: `BUILD` of its payload says `features
+llama,whisper,video`, and `make dist-check` installed and removed it
+in `almalinux:8`. The command `aildb` of that payload, run on the
+machine, indexed a directory of a recording of English and a video
+of `tests/media` with nomic-embed-text and `ggml-tiny.bin`, and its
+line says `"transcribed_ms":17083`. The variants for a card and the
+payloads of Windows and macOS were not built with these features,
+and the window of that payload was not opened.

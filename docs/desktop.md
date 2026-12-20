@@ -72,7 +72,9 @@ run. It is written by a file beside it that takes its name.
 and its `query_prefix`, and where the installer wrote them its `name`
 and whether it was chosen for a graphics card (`card`), or, for the
 model that embeds pictures, the file of its projector (`projector`)
-and no `card`. The window
+and no `card`. The model of the directory that was indexed last may
+have a model of speech too (`speech_model`), which the installer
+writes none of. The window
 has no input for it: the installer of aildb writes it for the model
 it fetched (`docs/install.md`). `last` is the same three of the
 directory that the window indexed last, as its index has them once
@@ -110,7 +112,22 @@ line above the inputs then says that the installer fetched the model
 with its projector because the model that embeds pictures as well as
 texts was chosen. A projector that is gone is not offered, and the
 model still is. The input is
-not emptied when another model is named, which waits for review. That the model of the installer comes before the one used
+not emptied when another model is named, which waits for review.
+The model of speech has an input beside the one of the projector, a
+file of whisper.cpp: with it what is said in the recordings and the
+videos of the directory is indexed, and the scenes of a video are
+with a model that embeds pictures. It is the one the index has, and
+for a directory without an index the one of the directory that was
+indexed last, while its file is there, whichever model the other
+inputs begin with, since it is of no model of texts. A run names
+what the input has, as it does for the projector: emptied, the
+index hears nothing and its sentences say how many recordings and
+videos were left out and where a model is named; another model
+hears the recordings again and embeds no other file. An executable
+that was built without the engine of speech has no such input, asks
+for no model and leaves an index the one it has, and a line under
+the inputs says what it does not index; the same line says that an
+executable without the decoders of video indexes no scene. That the model of the installer comes before the one used
 last waits for review.
 
 ## The views
@@ -209,7 +226,36 @@ the record has in any case. A picture is drawn in the pane, fitted
 to it with its proportions and never larger than it is; `Zoom`
 makes it one that the wheel zooms, up to sixteen times, and the
 pointer pans, and `Fit` the fitted one again, as another record
-does, in the search and in the browser alike. Its points are made on the thread that reads it, by the crate
+does, in the search and in the browser alike. A record of a
+recording or of a video has an interval where another has lines:
+`speech, 0:01:05–0:01:20` for what is said in it, with what was
+heard as its text, wrapped as prose, and `scene, 0:02:00–0:02:30`
+with `frame at 0:02:01` for what a video shows, which has no text. A
+time is hours, minutes and seconds, the thousandths left out: the
+second an interval begins in and the one by which it has ended. The
+tags of the preview go on in a second line where the pane is
+narrow, beside its buttons. The preview of a scene draws its frame,
+as the model was given it, which `Zoom` zooms as a picture. It is
+read from the copy of the video that the index keeps, as every
+other preview is, so an index that was moved from its directory
+draws it, and so does one whose video was written again or is
+gone. Of an index that keeps no copy, it is read from the video in
+the directory of the index, and only if the file there has the sum
+that the index says of it: the file is opened once, summed, and
+read for its frames as it is open, so a file that takes its name
+meanwhile is not the one that is drawn, and one that is written
+on the way is refused. An index that is not in its directory, a
+video that is gone, one of other bytes and one that was written
+while it was read each have a line that says so, over the
+interval, which the record has in any case. Every frame before it
+is decoded, so the frame of a late scene of a long video takes as
+long as the video up to it; a card has no small picture of a scene
+for that reason. A preview whose record is not in view any more,
+or whose pane was closed, is told to end, while the video is
+summed and before each packet of it is decoded, and the record in
+view is read when it has: one preview is read at a time still. An
+executable without the decoders of video draws no frame and says
+so. Its points are made on the thread that reads it, by the crate
 `image` with the readers of PNG and of JPEG alone, a side of more
 than 2048 points made smaller, and a picture that would take more
 than 512 MiB to make is not drawn, with a line that says so. The
@@ -275,10 +321,21 @@ a file with no run of this view: its turn says the same count and
 list, read from the index that was searched, where it found nothing
 too. The turn says as well how many pictures the refresh left out
 because the model of the index was given no projector, and that one
-is named in this view; a search that was told not to refresh says
+is named in this view, how many recordings and videos it left out
+because the index has no model of speech, and the tracks of
+recordings and videos that the index has a part of alone, each with
+its path, `sound` or `pictures` and why; a search that was told not to refresh says
 neither count. What the last run of this view said is put away when a search
 wrote the index since, or failed and may have, since the index is
 not as that run left it.
+While a recording is heard the line of the progress says how much
+was, as `1:02:05 heard`, which goes on where the files and the
+chunks stay. A run that heard says for how long, and the tracks of
+recordings and videos that have records and were not read whole,
+whichever run read them, follow the files that could not be read,
+under a sentence of their own and in a list as theirs. A search
+says them of the index it searched, of a directory or opened as a
+file.
 **Stop** ends a run before its next part: a
 run publishes after each 1024 chunks or so, and what it published is
 the index, whole; the chunks of the interrupted part are embedded again
@@ -333,8 +390,13 @@ This was not tried on Windows.
 at the tag that `Cargo.toml` names, which cargo fetches, and so is
 llama.cpp, from the sources that the crate `llama-cpp-2` carries: a
 build needs CMake, a C++ compiler and libclang, and what a window
-needs on the system. The features `cuda`, `vulkan` and `metal` are
-those of aildb, for a graphics card
+needs on the system. The engine of speech of aildb, whisper.cpp, and
+its decoders of video, OpenH264 and the decoder of VP9 of libvpx, are
+compiled with it by a C and a C++ compiler: the features `whisper`
+and `video`, those of aildb, which are on unless they are turned off
+(`cargo build --release --no-default-features --features llama` has
+neither). The features `cuda`, `vulkan` and `metal` are those of
+aildb too, for a graphics card
 (`cargo build --release --features vulkan`). `build.rs` gives the
 executable the revision of its sources, from the variable
 `AILDB_DESKTOP_REVISION`, from a file `REVISION` beside `Cargo.toml`,
@@ -398,7 +460,21 @@ sheet of 60 columns and 81 rows, of which forty columns are shown
 with the line that says so; a passage that is drawn after what was
 read for the table before it came late; the table; the picture and
 the cells from an index that was moved and whose directory is gone,
-in the browser; and the line of an index that keeps no file. `make
+in the browser; and the line of an index that keeps no file.
+`tests/media.rs` has the interval, the kind and the text of a record
+of a recording and of a video, from a search and from the records
+of the file, with a recording and a video of `tests/media`, which
+`tools/media-fixtures.sh` of aildb wrote, and `tests/window_media.rs`
+draws a result of each. `tests/media.rs` has also a run without a
+model of speech and with one, named in the window and kept for the
+next directory, and a video whose sound is of Opus, of which the run
+and a search say the track; `tests/window_index_media.rs` draws the
+Index view of such a directory, with the line of a run that hears.
+`tests/media.rs` has the frame of each scene too, of its colour,
+from an index that keeps the bytes of its files and from one that
+does not, and what is said of an index that was moved, of a video
+that is gone and of one of other bytes.
+`make
 shots` writes each as a PNG file. A view is drawn twice there: the
 renderer gives a picture of 2 MiB of points or more to a thread of
 its own and draws it in the frame after, which a window is told to

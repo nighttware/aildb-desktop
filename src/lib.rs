@@ -187,6 +187,9 @@ pub enum Message {
     Projector(String),
     PickProjector,
     PickedProjector(Option<PathBuf>),
+    SpeechModel(String),
+    PickSpeechModel,
+    PickedSpeechModel(Option<PathBuf>),
     DocumentPrefix(String),
     QueryPrefix(String),
     Lines(String),
@@ -212,6 +215,8 @@ pub enum Message {
     /// What the preview of a record shows beside its text, read from
     /// the index: the record it was read for, and what was read.
     Previewed(Previewing, Shown),
+    /// A preview that was told to end has ended, with nothing.
+    PreviewStopped,
     /// A cell of the grid of the preview pressed, by the number of
     /// its row and its column from 0: its whole text is shown under
     /// the grid, and no more when it is pressed again.
@@ -346,6 +351,11 @@ pub struct App {
     /// pictures made their points at once. And how many previews
     /// were begun, for a test.
     reading: bool,
+    /// What tells the preview that is being read to end: set when
+    /// the record in view is another or none, so that the frame of a
+    /// late scene of a long video does not keep the next preview
+    /// waiting for the whole of it.
+    let_go: std::sync::Arc<std::sync::atomic::AtomicBool>,
     making: bool,
     pub previews_begun: u64,
     pub building: Building,
@@ -480,6 +490,7 @@ impl App {
             thumbs_of: 0,
             index_seen: 0,
             reading: false,
+            let_go: Default::default(),
             making: false,
             previews_begun: 0,
             building: Building::default(),
@@ -911,6 +922,12 @@ impl App {
 
     /// The record whose preview is read from the index, for a test
     /// that does the work of the task itself.
+    /// What tells the preview that was begun last to end, for a
+    /// test, which reads that preview itself as the thread would.
+    pub fn let_go(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        self.let_go.clone()
+    }
+
     pub fn previewing(&self) -> Option<&Previewing> {
         self.previewing.as_ref()
     }
@@ -928,7 +945,12 @@ impl App {
     fn preview(&mut self) -> Option<Task<Message>> {
         let wanted = self
             .previewed_row()
-            .filter(|r| matches!(r.kind(), Kind::Picture | Kind::Cells | Kind::Table))
+            .filter(|r| {
+                matches!(
+                    r.kind(),
+                    Kind::Picture | Kind::Cells | Kind::Table | Kind::Scene
+                )
+            })
             .map(|r| {
                 (
                     self.index_seen,
@@ -938,6 +960,9 @@ impl App {
                 )
             });
         if wanted != self.previewing {
+            // what is being read is of a record that is not in view
+            self.let_go
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             self.previewing = wanted;
             self.shown = None;
             self.picture = None;
@@ -954,9 +979,22 @@ impl App {
         let row = self.previewed_row()?.clone();
         self.reading = true;
         self.previews_begun += 1;
+        // a flag of its own, which the one before it does not set
+        self.let_go = Default::default();
+        let stop = self.let_go.clone();
         Some(job(
-            move || Ok(work::shown(&file, &row)),
-            move |read| Message::Previewed(key, read.unwrap_or_else(Shown::Missing)),
+            move || {
+                let reading = work::Reading {
+                    stop: &stop,
+                    summed: &|| {},
+                };
+                Ok(work::shown_until(&file, &row, &reading))
+            },
+            move |read| match read {
+                Ok(Some(shown)) => Message::Previewed(key, shown),
+                Ok(None) => Message::PreviewStopped,
+                Err(why) => Message::Previewed(key, Shown::Missing(why)),
+            },
         ))
     }
 
@@ -1291,6 +1329,21 @@ impl App {
                     self.indexing.projector = path.display().to_string();
                 }
             }
+            Message::SpeechModel(text) => self.indexing.speech_model = text,
+            Message::PickSpeechModel => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("Model of whisper.cpp", &["bin"])
+                        .add_filter("Every file", &["*"])
+                        .pick_file(),
+                    |h| Message::PickedSpeechModel(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedSpeechModel(path) => {
+                if let Some(path) = path {
+                    self.indexing.speech_model = path.display().to_string();
+                }
+            }
             Message::DocumentPrefix(text) => self.indexing.document_prefix = text,
             Message::QueryPrefix(text) => self.indexing.query_prefix = text,
             Message::Lines(text) => self.indexing.lines = text,
@@ -1455,6 +1508,8 @@ impl App {
                     self.shown = Some(shown);
                 }
             }
+            // the record in view is read next, by `preview`
+            Message::PreviewStopped => self.reading = false,
             Message::Zoom(zoomed) => self.zoomed = zoomed,
             Message::Cell(row, column) => {
                 let pressed = Some((row, column));

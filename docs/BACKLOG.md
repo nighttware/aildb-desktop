@@ -487,3 +487,36 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   the step of the options says the same from the manifest and the
   length of each file, without reading one (2026-12-17,
   `docs/install.md`).
+- [x] A record of a recording or of a video says its interval
+  (2026-12-18): the engine is followed at a revision that has timed
+  results, `64a8764`, and Search and Browser say of such a record
+  whether it is of what is said or of a scene, from which second to
+  which, and the time of the frame of a scene, as the library says
+  them; what was heard is the text of the record
+  (`docs/desktop.md`).
+- [x] The Index view names a model of speech (2026-12-19): an input
+  beside the one of the projector, kept in `gui.json` for the next
+  directory, by which what is said in recordings and videos is
+  indexed. The line of a run says how much was heard, a run and a
+  search say the recordings that were left out for the lack of a
+  model and the tracks that were not read whole, and an executable
+  without the engine of speech or the decoders of video says what
+  it does not index. **Stop** ends such a run as any other
+  (`docs/desktop.md`).
+- [x] The preview of a scene draws its frame (2026-12-19): read
+  from the video in the directory of the index, off the thread of
+  the window and let go of when another record is in view, as every
+  preview is, if the file there is the one that was indexed; where
+  it is not, a line says why and the interval stays
+  (`docs/desktop.md`).
+- [x] A search of an index opened as a file says the tracks that
+  were not read whole, as a search of its directory does
+  (2026-12-19).
+- [x] The frame of a scene is read from the copy of the video in
+  the index, so an index that was moved draws it; from the
+  directory, the file is opened once for its sum and its frames;
+  and the preview of a record that is not in view is told to end
+  (2026-12-19, the engine at `84c50e6`, `docs/desktop.md`).
+- [x] The window of the installer has an icon on Linux, by a
+  desktop entry that is there while the window is open
+  (2026-12-19, `docs/install.md`).

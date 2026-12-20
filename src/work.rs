@@ -10,6 +10,7 @@ use aildb::embed;
 use aildb::error::Error;
 use aildb::format::Measure;
 use aildb::format::record::{RecordRef, ValueRef};
+use aildb::index::extract::Modality;
 use aildb::index::source::{self, Place, Source};
 use aildb::index::{self, Progress, Texts};
 use aildb::search::filter::Filter;
@@ -84,6 +85,26 @@ pub enum Kind {
     Passage,
     /// Rows of a table of a document of Word.
     Table,
+    /// What is said in an interval of a recording or a video: the
+    /// text of the record is what was heard.
+    Speech,
+    /// What a video shows in an interval: the record is of one frame
+    /// of it and has no text.
+    Scene,
+}
+
+/// A time of the playing of a recording or a video as a person
+/// reads it, hours, minutes and seconds: `0:01:05`. The thousandths
+/// are left out, so the beginning of an interval is said by the
+/// second it is in.
+pub fn clock(ms: u64) -> String {
+    let seconds = ms / 1000;
+    format!(
+        "{}:{:02}:{:02}",
+        seconds / 3600,
+        seconds % 3600 / 60,
+        seconds % 60
+    )
 }
 
 /// The characters of a line from which it is taken for one that was
@@ -112,8 +133,10 @@ impl Row {
 
     /// Where in its file a record of the index of a directory is:
     /// its lines, its page, the cells of its sheet, its blocks or
-    /// the rows of its table under their heading, or the size of a
-    /// picture.
+    /// the rows of its table under their heading, the size of a
+    /// picture, or the interval of a recording or a video with what
+    /// it is of, `speech` or `scene`: from the second it begins in
+    /// to the one by which it has ended.
     pub fn place(&self) -> Option<String> {
         let range = |what: &str, first: u64, last: u64| match first == last {
             true => format!("{what} {first}"),
@@ -140,6 +163,22 @@ impl Row {
                 }
             }
             Place::Picture { width, height } => format!("{width} \u{d7} {height}"),
+            Place::Interval {
+                modality,
+                start_ms,
+                end_ms,
+                ..
+            } => format!(
+                "{}, {}\u{2013}{}",
+                match modality {
+                    Modality::Speech => "speech",
+                    Modality::Visual => "scene",
+                },
+                clock(*start_ms),
+                // the second by which it has ended, so that an
+                // interval within one second has two times
+                clock(end_ms.saturating_add(999))
+            ),
         })
     }
 
@@ -176,6 +215,14 @@ impl Row {
             Some(Place::Cells { .. }) => Kind::Cells,
             Some(Place::Blocks { table: Some(_), .. }) => Kind::Table,
             Some(Place::Blocks { table: None, .. }) => Kind::Passage,
+            Some(Place::Interval {
+                modality: Modality::Speech,
+                ..
+            }) => Kind::Speech,
+            Some(Place::Interval {
+                modality: Modality::Visual,
+                ..
+            }) => Kind::Scene,
             Some(Place::Lines { .. } | Place::Page(_)) | None => Kind::Text,
         }
     }
@@ -188,6 +235,14 @@ impl Row {
         match self.place() {
             Some(place) => {
                 let mut tags = vec![place];
+                // the frame that the record of a scene is of
+                if let Some(Place::Interval {
+                    frame_ms: Some(frame_ms),
+                    ..
+                }) = self.source.as_ref().map(|s| &s.place)
+                {
+                    tags.push(format!("frame at {}", clock(*frame_ms)));
+                }
                 tags.extend(self.field("language").map(str::to_string));
                 // what the place says already
                 let known = [
@@ -203,6 +258,10 @@ impl Row {
                     "last_row",
                     "width",
                     "height",
+                    "modality",
+                    "start_ms",
+                    "end_ms",
+                    "frame_ms",
                 ];
                 tags.extend(
                     self.fields
@@ -247,7 +306,9 @@ impl Row {
         let text = self.text.as_deref()?;
         // a paragraph of a document of Word is a line, which the
         // preview wraps and joins to no other
-        if self.kind() == Kind::Passage {
+        // and so is what was heard in an interval, which has no
+        // lines of its own
+        if matches!(self.kind(), Kind::Passage | Kind::Speech) {
             return Some((text.to_string(), true));
         }
         let prose = matches!(self.field("language"), Some("markdown" | "text" | "pdf"))
@@ -509,32 +570,183 @@ fn grid(
 pub const WRITTEN_SINCE: &str = "The file was written again since this record was found, and the \
      index keeps its copy of now alone: what is here is the record as it was found.";
 
+/// The frame of a scene of the video `source`, the one shown at
+/// `frame_ms`, or nothing where `stop` was set before it was read.
+/// It is of the bytes that `index` keeps of the video, so an index
+/// that was moved from its directory has it; of an index that keeps
+/// none, it is of the video in the directory of the index `file`,
+/// if the file there is the one the record was made of: its bytes
+/// have the sum `version`, which the manifest says. That file is
+/// opened once, summed and read for its frames as it is open, so
+/// what takes its name meanwhile is not read, and it is refused if
+/// it was written on the way. Every frame before the one asked is
+/// decoded, since the library seeks none.
+#[cfg(feature = "video")]
+fn frame(
+    index: Index,
+    file: &Path,
+    source: &Source,
+    version: &str,
+    frame_ms: u64,
+    reading: &Reading,
+) -> Result<Option<Shown>, Error> {
+    use index::video::{Kept, Video};
+    use std::io::Seek;
+    let missing = |why: &str| {
+        Ok(Some(Shown::Missing(format!(
+            "The index keeps no copy of this video, and its frame is read from the video in \
+             the directory of the index, {why}."
+        ))))
+    };
+    let stop = Some(reading.stop);
+    let mut film = match Video::kept(index, &source.path, source.format, stop)? {
+        Kept::Video(film) => *film,
+        Kept::Stopped => return Ok(None),
+        Kept::Unread(why) => {
+            return Ok(Some(Shown::Missing(format!(
+                "The frame cannot be read from the copy of the video in the index: {why}."
+            ))));
+        }
+        Kept::NotKept(_) => {
+            let dir = match file.parent() {
+                Some(dir) if index::index_path(dir) == file => dir,
+                _ => return missing("and this index is not in its directory"),
+            };
+            let Ok(mut video) = std::fs::File::open(dir.join(&source.path)) else {
+                return missing("and the file is not there");
+            };
+            // what the file is as it is opened, by which a file that
+            // is written while it is read is known
+            let state = |f: &std::fs::File| f.metadata().map(|m| (m.len(), m.modified().ok()));
+            let before = state(&video);
+            match index::sum_until(&mut video, stop) {
+                Ok(None) => return Ok(None),
+                Ok(Some(sum)) if sum == version => {}
+                Ok(Some(_)) => {
+                    return missing("and the file there is another than the one that was indexed");
+                }
+                Err(e) => return missing(&format!("which cannot be read: {e}")),
+            }
+            (reading.summed)();
+            if let Err(e) = video.rewind() {
+                return missing(&format!("which cannot be read: {e}"));
+            }
+            let mut film = match video
+                .try_clone()
+                .map_err(|e| e.to_string())
+                .and_then(|open| Video::of(open, source.format))
+            {
+                Ok(film) => film,
+                Err(why) => return missing(&format!("which cannot be read: {why}")),
+            };
+            let Ok(picture) = film.next_until(frame_ms, stop) else {
+                return Ok(None);
+            };
+            // the bytes that were summed are those that were decoded
+            // only if nothing wrote the file between the two
+            match (before, state(&video)) {
+                (Ok(before), Ok(after)) if before == after => {}
+                _ => return missing("which was written while it was read"),
+            }
+            return Ok(Some(drawn(picture)));
+        }
+    };
+    match film.next_until(frame_ms, stop) {
+        Ok(picture) => Ok(Some(drawn(picture))),
+        Err(_) => Ok(None),
+    }
+}
+
+/// A frame as the preview draws it, or that the video has none at
+/// the time of the scene.
+#[cfg(feature = "video")]
+fn drawn(picture: Option<index::video::Picture>) -> Shown {
+    let Some(picture) = picture else {
+        return Shown::Missing("The video has no frame at the time of this scene.".to_string());
+    };
+    // as the model was given it: a file of PNG of no more points a
+    // side than the library gives a model
+    match pixels(&index::scene::png(&picture), SIDE) {
+        Ok(pixels) => Shown::Picture(pixels),
+        Err(e) => Shown::Missing(format!("The frame cannot be drawn: {e}.")),
+    }
+}
+
+/// In an executable without the decoders of video, why no frame is
+/// drawn.
+#[cfg(not(feature = "video"))]
+fn frame(
+    _: Index,
+    _: &Path,
+    _: &Source,
+    _: &str,
+    _: u64,
+    _: &Reading,
+) -> Result<Option<Shown>, Error> {
+    Ok(Some(Shown::Missing(
+        "This aildb-desktop was built without the decoders of video, and draws no frame of one."
+            .to_string(),
+    )))
+}
+
+/// What a preview that is read is told: `stop`, which is set when
+/// nobody wants the preview any more, and is looked at while a video
+/// is summed and decoded; and `summed`, which is called when the
+/// video of a directory was summed and before its frames are read,
+/// where a test has another file take its name or writes it.
+pub struct Reading<'a> {
+    pub stop: &'a std::sync::atomic::AtomicBool,
+    pub summed: &'a dyn Fn(),
+}
+
+/// What `shown` gives, of a reading that nothing tells to end.
+pub fn shown(file: &Path, row: &Row) -> Shown {
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let reading = Reading {
+        stop: &never,
+        summed: &|| {},
+    };
+    // it was not told to end, so it has ended with what it shows
+    shown_until(file, row, &reading)
+        .unwrap_or_else(|| Shown::Missing("The preview was not read to its end.".to_string()))
+}
+
 /// What the preview of `row` shows beside its text, from the index
 /// of the file `file`: the picture, the cells of its sheet or the
 /// rows of its table, as the bytes that the index keeps of its file
 /// have them, so that an index that was moved from its directory
-/// shows them still.
-pub fn shown(file: &Path, row: &Row) -> Shown {
+/// shows them still; and the frame of a scene of a video. Nothing is
+/// given where `reading.stop` was set before the frame of a scene
+/// was read: the preview of a late scene of a long video is let go
+/// of so, and the thread that reads it is free for the next.
+pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
     let Some(source) = &row.source else {
-        return Shown::Text;
+        return Some(Shown::Text);
     };
-    if matches!(row.kind(), Kind::Text | Kind::Passage) {
-        return Shown::Text;
+    if matches!(row.kind(), Kind::Text | Kind::Passage | Kind::Speech) {
+        return Some(Shown::Text);
     }
-    let read = || -> Result<Shown, Error> {
+    let read = || -> Result<Option<Shown>, Error> {
         let index = Index::open(file)?;
         if Files::of(&index).version(&source.path) != row.version {
-            return Ok(Shown::Missing(WRITTEN_SINCE.to_string()));
+            return Ok(Some(Shown::Missing(WRITTEN_SINCE.to_string())));
+        }
+        if let Place::Interval {
+            frame_ms: Some(frame_ms),
+            ..
+        } = &source.place
+        {
+            return frame(index, file, source, &row.version, *frame_ms, reading);
         }
         let bytes = match index::original(&index, &source.path)? {
             index::Original::Kept(bytes) => bytes,
             index::Original::NotKept(why) => {
-                return Ok(Shown::Missing(format!(
+                return Ok(Some(Shown::Missing(format!(
                     "The index keeps no copy of this file: {why}."
-                )));
+                ))));
             }
         };
-        Ok(match &source.place {
+        Ok(Some(match &source.place {
             Place::Picture { .. } => match pixels(bytes, SIDE) {
                 Ok(pixels) => Shown::Picture(pixels),
                 Err(e) => Shown::Missing(format!("The picture cannot be drawn: {e}.")),
@@ -543,9 +755,9 @@ pub fn shown(file: &Path, row: &Row) -> Shown {
                 let found = index::xlsx::sheets(bytes)
                     .and_then(|all| all.into_iter().find(|s| &s.name == sheet));
                 let Some(found) = found else {
-                    return Ok(Shown::Missing(format!(
+                    return Ok(Some(Shown::Missing(format!(
                         "The copy of this file in the index has no sheet {sheet:?} that can be read."
-                    )));
+                    ))));
                 };
                 // one column more than is shown says that there are
                 // more: a cell far to the right makes no row that long
@@ -584,9 +796,9 @@ pub fn shown(file: &Path, row: &Row) -> Shown {
                         .nth((*number as usize).checked_sub(1)?)
                 });
                 let Some(found) = found else {
-                    return Ok(Shown::Missing(format!(
+                    return Ok(Some(Shown::Missing(format!(
                         "The copy of this file in the index has no table {number} that can be read."
-                    )));
+                    ))));
                 };
                 let all = found
                     .into_iter()
@@ -600,9 +812,13 @@ pub fn shown(file: &Path, row: &Row) -> Shown {
                 Shown::Grid(grid(title, Vec::new(), all, (*first, *last)))
             }
             _ => Shown::Text,
-        })
+        }))
     };
-    read().unwrap_or_else(|e| Shown::Missing(format!("The preview could not be read: {e}.")))
+    read().unwrap_or_else(|e| {
+        Some(Shown::Missing(format!(
+            "The preview could not be read: {e}."
+        )))
+    })
 }
 
 /// What a search is asked for, as the window has it in its inputs.
@@ -709,6 +925,14 @@ pub struct Found {
     /// before the search counted them; none where no refresh was
     /// done.
     pub images_skipped: u64,
+    /// The recordings and the videos of the directory of which the
+    /// index has not what is said, because it has no model of
+    /// speech, counted as the pictures are.
+    pub speech_skipped: u64,
+    /// The tracks of recordings and videos that the index has
+    /// records of and that were not read whole: the path, the track
+    /// and why, as the index that was searched says them.
+    pub incomplete: Vec<(String, String, String)>,
 }
 
 /// How many pictures were left out for the lack of a projector, as
@@ -733,6 +957,14 @@ pub fn could_not_be_read(files: usize) -> String {
 }
 
 impl Found {
+    /// The tracks that were not read whole, each as a line.
+    pub fn incomplete_lines(&self) -> Vec<String> {
+        self.incomplete
+            .iter()
+            .map(|(path, track, reason)| track_line(path, track, reason))
+            .collect()
+    }
+
     /// The files that could not be read, each as a line: its path
     /// and why.
     pub fn skipped_lines(&self) -> Vec<String> {
@@ -921,10 +1153,18 @@ fn rows(index: &Index, vector: &[f32], asked: &Asked) -> Result<Found, Error> {
         out.push(row(&record, data, rank + 1, hit.score, &files));
     }
     let below = out.split_off(kept);
+    // what the index says of itself, however it was opened: the
+    // tracks that were not read whole, of the same root as the
+    // records; an index that is of no directory has none
+    let incomplete = index::incomplete(&index.root().sections)?
+        .into_iter()
+        .map(|i| (i.path, i.track, i.reason))
+        .collect();
     Ok(Found {
         rows: out,
         below,
         least,
+        incomplete,
         measure: index.header().measure.name().to_string(),
         ..Found::default()
     })
@@ -981,6 +1221,7 @@ pub fn search_directory(
         };
         let mut wrote = false;
         let mut images_skipped = 0;
+        let mut speech_skipped = 0;
         let refresh = if asked.stale {
             texts.reload(dir, &options)?;
             Refresh::LeftOut
@@ -989,6 +1230,7 @@ pub fn search_directory(
                 Ok(s) => {
                     wrote = s.rebuilt || s.added + s.changed + s.removed > 0;
                     images_skipped = s.images_skipped;
+                    speech_skipped = s.speech_skipped;
                     Refresh::Done
                 }
                 Err(Error::Busy(_)) => {
@@ -1020,6 +1262,7 @@ pub fn search_directory(
             skipped,
             wrote,
             images_skipped,
+            speech_skipped,
             ..rows(&index, &vector, asked)?
         })
     };
@@ -1090,6 +1333,57 @@ pub fn prefix(text: &str) -> String {
     prefix
 }
 
+/// Whether this executable hears what is said in a recording: it has
+/// the engine of speech of aildb, or the one of the tests.
+pub fn hears() -> bool {
+    aildb::transcribe::built() || cfg!(feature = "fake-embedder")
+}
+
+/// Whether this executable reads the frames of a video for its
+/// scenes: the readers of the library have the one of its pictures.
+pub fn sees() -> bool {
+    index::extract::versions().contains_key("visual")
+}
+
+/// Whether a name is the engine of speech of the tests, which has
+/// no file.
+fn fake_speech(name: &str) -> bool {
+    cfg!(feature = "fake-embedder") && name.starts_with("fake-speech:")
+}
+
+/// How many recordings and videos were left out for the lack of a
+/// model of speech, as a sentence begins that says where one is
+/// named.
+pub fn recordings_left_out(recordings: u64) -> String {
+    format!(
+        "What is said in {} left out: the index has no model of speech.",
+        match recordings {
+            1 => "1 recording or video was".to_string(),
+            n => format!("{n} recordings and videos were"),
+        }
+    )
+}
+
+/// How many tracks of recordings and videos were not read whole, as
+/// the sentence over their list.
+pub fn not_read_whole(tracks: usize) -> String {
+    match tracks {
+        1 => "1 track of a recording or a video was not read whole, and the index has what \
+              was read of it:"
+            .to_string(),
+        n => format!(
+            "{n} tracks of recordings and videos were not read whole, and the index has what \
+             was read of them:"
+        ),
+    }
+}
+
+/// A track that was not read whole as a line: its path, the track
+/// and why.
+fn track_line(path: &str, track: &str, reason: &str) -> String {
+    format!("{path}, {track}: {reason}")
+}
+
 /// What the window asks of `aildb index`, as it has it in its inputs:
 /// an input that is empty leaves what the index has. A prefix is the
 /// text of its input, as `one_line` writes it.
@@ -1109,6 +1403,12 @@ pub struct Indexing {
     /// offered. A run names what this input has, so one that is
     /// emptied asks for an index without pictures.
     pub projector: String,
+    /// The model of speech, by which what is said in a recording or
+    /// a video is heard, or nothing: the one the index of the
+    /// directory has, and for a new index the one of the directory
+    /// that was indexed last. A run names what this input has, so
+    /// one that is emptied asks for an index that hears nothing.
+    pub speech_model: String,
 }
 
 /// Where the model and the prefixes of the inputs of a directory are
@@ -1200,6 +1500,7 @@ impl Indexing {
         if let Some(c) = config {
             let inputs = Indexing {
                 projector: c.projector,
+                speech_model: c.speech_model,
                 model: c.model,
                 document_prefix: one_line(&c.document_prefix),
                 query_prefix: one_line(&c.query_prefix),
@@ -1239,6 +1540,17 @@ impl Indexing {
             projector: Some(of(|m| m.projector.clone()))
                 .filter(|p| Path::new(p).is_file())
                 .unwrap_or_default(),
+            // nor is a model of speech whose file is gone, and none
+            // is offered by an executable that hears nothing
+            // it is of no model of texts: the one of the directory
+            // that was indexed last is offered beside the model of
+            // the installer too
+            speech_model: model
+                .into_iter()
+                .chain(last)
+                .map(|m| m.speech_model.clone())
+                .find(|s| hears() && (Path::new(s).is_file() || fake_speech(s)))
+                .unwrap_or_default(),
             store: true,
             groups: true,
             ..Default::default()
@@ -1254,7 +1566,17 @@ impl Indexing {
             document_prefix: prefix(&self.document_prefix),
             query_prefix: prefix(&self.query_prefix),
             projector: self.projector(),
+            speech_model: self.speech_model(),
             ..Model::default()
+        }
+    }
+
+    /// The model of speech that the input names, as it is written,
+    /// for the reason `projector` has. Blanks alone are none.
+    pub fn speech_model(&self) -> String {
+        match self.speech_model.trim().is_empty() {
+            true => String::new(),
+            false => self.speech_model.clone(),
         }
     }
 
@@ -1283,6 +1605,11 @@ impl Indexing {
             // the input is all that is asked: an empty one is a model
             // without a projector, whatever the index had
             projector: Some(self.projector()),
+            // the input is all that is asked here too: an empty one
+            // is an index that hears nothing, whatever it had. An
+            // executable without the engine of speech has no input,
+            // and leaves an index the model it has
+            speech_model: hears().then(|| self.speech_model()),
             document_prefix: Some(prefix(&self.document_prefix)),
             query_prefix: Some(prefix(&self.query_prefix)),
             lines: number(&self.lines, "lines")?,
@@ -1407,6 +1734,23 @@ impl Ran {
                 pictures_left_out(s.images_skipped)
             ));
         }
+        if s.transcribed_ms > 0 {
+            said.push(format!(
+                "The model of speech heard {} of recordings and videos.",
+                clock(s.transcribed_ms)
+            ));
+        }
+        if s.speech_skipped > 0 {
+            said.push(format!(
+                "{} {}",
+                recordings_left_out(s.speech_skipped),
+                match hears() {
+                    true =>
+                        "Name one in the field of the model of speech over this, and run again.",
+                    false => "This aildb-desktop was built without the engine of speech.",
+                }
+            ));
+        }
         if s.passed_over > 0 {
             said.push(format!(
                 "{} gave no passage: a link, a file that is no text, or one with nothing but \
@@ -1438,6 +1782,20 @@ impl Ran {
             .skipped
             .iter()
             .map(|s| format!("{}: {}", s.path, s.reason))
+            .collect()
+    }
+}
+
+impl Ran {
+    /// The tracks of recordings and videos that have records and
+    /// were not read whole, whichever run read them, each as a line:
+    /// its path, the track and why. They follow the files that could
+    /// not be read, under a sentence of their own (`not_read_whole`).
+    pub fn incomplete(&self) -> Vec<String> {
+        self.summary
+            .incomplete
+            .iter()
+            .map(|i| track_line(&i.path, &i.track, &i.reason))
             .collect()
     }
 }

@@ -1,6 +1,6 @@
 ---
 title: The window
-last-verified: 2026-12-16
+last-verified: 2026-12-18
 sources: docs/desktop.md, src/, tests/flow.rs, tests/window.rs, tests/evidence.rs, tests/work.rs
 status: current
 ---
@@ -174,3 +174,58 @@ the executable of aildb, and holds here. It waits for review.
   it go with the preview of another record. Rejected: a tip that is
   scrolled, which the pointer cannot reach since the tip follows it.
   The numbers were chosen and not measured. Waits for review.
+- **An interval is said in seconds** (2026-12-18). A record of a
+  recording or a video has `speech` or `scene` and two times of
+  hours, minutes and seconds where another has its lines, and a
+  scene the time of its frame as a tag of its own. The thousandths
+  that the library gives are left out: the beginning is the second
+  it is in and the end the one by which the interval has ended, so
+  an interval within one second still has two times. A scene is
+  called so, and not `visual` as the record has it, since that is
+  what a person looks for. Rejected: the thousandths on every card,
+  which a person does not seek by; they come back with a player,
+  which seeks by them.
+- **The model of speech is an input beside the projector**
+  (2026-12-19). A run names what the input has, as for the
+  projector, so an emptied one is an index that hears nothing. It
+  is kept as `speech_model` of `last` in `gui.json` and offered to a
+  directory without an index whichever model its inputs begin with,
+  since it is of no model of texts; the installer writes none. An
+  executable without the engine of speech draws no input and asks
+  for none, so it does not take the model of an index away. The two
+  inputs share a row: one more row put the options of the view
+  below a window of 780 points. Rejected: the model of speech among
+  the options of chunking, where a person who has a recording does
+  not look for it.
+- **A track that was not read whole is listed apart** (2026-12-19),
+  after the files that could not be read and under its own sentence,
+  in the Index view and on a turn of a search: the file has records,
+  so it is none of those.
+- **The frame of a scene is read from the index, and from the
+  directory where the index keeps no copy** (2026-12-19). At first
+  it was read from the directory alone, by the path of the video,
+  after the file of that path was summed: an index that was moved
+  had no frame, the file that was summed and the one that was
+  decoded could be two, and nothing ended the reading of a record
+  that was not in view. Since the revision `84c50e6` of the engine
+  the library reads a video from the bytes that an index keeps
+  (`Video::kept`), so that is tried first, as every other preview
+  is read. Where the index keeps none, the file of the directory is
+  opened once, summed by `index::sum_until` against the SHA-256 of
+  the manifest, and decoded from the same open file (`Video::of`);
+  its length and its time before the sum and after the frame are
+  compared, and a file that was written between the two is refused.
+  The window sets a flag of the preview when the record in view is
+  another or the pane is closed, which the sum and
+  `Video::next_until` look at; the thread ends with nothing and the
+  record in view is read, one at a time as before. The frame is the
+  one of `frame_ms`, made a file of PNG by `index::scene::png` as
+  the model was given it. It is decoded from the beginning of the
+  video, for the library seeks none: no card has a small picture of
+  a scene. Rejected: a decoder in the window, which is of the
+  engine; a thread for each preview, which would decode as many
+  videos at once as records were selected.
+- **What an index says of itself is read where its records are**
+  (2026-12-19): the tracks that were not read whole were read by
+  the search of a directory alone, and an index opened as a file
+  said none. `rows` reads them for both, of the root it searched.
