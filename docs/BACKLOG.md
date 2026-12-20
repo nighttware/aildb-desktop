@@ -58,6 +58,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   `v0.3.2`, and its release has the five installers and the two
   payloads of CUDA that the workflow `release` built for that
   merge, each with its SHA-256.
+- [x] The engine at its tag `v0.4.0` (2026-12-20): `Cargo.toml`
+  names the tag and `Cargo.lock` has its revision, `a60a2b0`, whose
+  sources are those of the revision `1ae845a` that was named before.
 - [x] What the validation of 0.1.1 found in the window (2026-12-15),
   with the engine of aildb 0.3.2:
   - A search of a directory whose index another writer has is made
