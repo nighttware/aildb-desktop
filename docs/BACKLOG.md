@@ -552,6 +552,11 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   videos made again by the next run of the Index view, with
   nothing heard again, and what a video shows from within its last
   two seconds to its end has a scene too (`docs/desktop.md`).
+- [x] The engine whose reader of the pictures has the number 4,
+  at the revision `1ae845a` of aildb (2026-12-20): what a video shows
+  until a cut has a scene, and an index that an engine of the
+  number 3 wrote, that of `415ea80`, has its scenes made again by
+  the next run of the Index view (`docs/desktop.md`).
 - [x] The models are a step of the installer, before the options:
   no step is longer than the window, which is 900 by 720 again
   (2026-12-19, `docs/install.md`).
