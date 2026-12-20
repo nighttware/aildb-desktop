@@ -546,6 +546,12 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   had no frame of it before the first two seconds of a scene. The
   scenes of an index of that engine are not made again by a run:
   the reader has the same number (`docs/desktop.md`).
+- [x] The engine whose reader of the pictures has the number 3,
+  at the revision `415ea80` of aildb (2026-12-20): an index that the
+  engine of `44ab833` or of `c046611` wrote has the scenes of its
+  videos made again by the next run of the Index view, with
+  nothing heard again, and what a video shows from within its last
+  two seconds to its end has a scene too (`docs/desktop.md`).
 - [x] The models are a step of the installer, before the options:
   no step is longer than the window, which is 900 by 720 again
   (2026-12-19, `docs/install.md`).

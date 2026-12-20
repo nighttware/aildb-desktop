@@ -241,7 +241,10 @@ a turn, as a telephone that is held upright does, since the engine
 of 2026-12-19 gives it so. A video in which something changes
 within a shot has a scene each two seconds of it since that
 engine, where it had one of the shot, and what is shown for less
-and is gone has a scene that begins with it. It is
+and is gone, or is there until the video ends, has a scene that
+begins with it. An index that an engine of before 2026-12-20 wrote
+has the scenes of its videos made again by the next run of the
+Index view, and nothing is heard again. It is
 read from the copy of the video that the index keeps, as every
 other preview is, so an index that was moved from its directory
 draws it, and so does one whose video was written again or is
