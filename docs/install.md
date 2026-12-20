@@ -1501,7 +1501,8 @@ the step waits for and the licence asked again at each, a file and
 no model taken in the place of an answer and the way back, and the
 settings read by the code of aildb-desktop. `window.rs` draws every step without
 a display at 900x720 with the simulator of iced and clicks through
-them; `make shots` writes each as a PNG file.
+them; `make shots` writes each as a PNG file, since 2026-12-20 in
+both palettes, the other one as `NAME-light` or `NAME-dark`.
 
 On 2026-12-13, on Linux x86-64, `make test` passed, and the fourteen
 pictures of the steps were looked at, in the dark palette and the

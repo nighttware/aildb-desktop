@@ -41,7 +41,21 @@ fn act(w: &mut Wizard, what: impl FnOnce(&mut Simulator<'_, Message>)) -> Vec<Me
     messages
 }
 
-fn shot(w: &Wizard, name: &str) {
+/// The step as it is now, drawn, and where pictures are kept
+/// (`AILDB_GUI_SHOTS`) written in both palettes: under `name` in the
+/// one the window has, and under `name-light` or `name-dark` in the
+/// other, as the window of aildb-desktop has its views.
+fn shot(w: &mut Wizard, name: &str) {
+    draw(w, name);
+    if std::env::var_os("AILDB_GUI_SHOTS").is_some() {
+        let other = if w.light { "dark" } else { "light" };
+        w.light = !w.light;
+        draw(w, &format!("{name}-{other}"));
+        w.light = !w.light;
+    }
+}
+
+fn draw(w: &Wizard, name: &str) {
     let mut ui = sim(w);
     // the step is drawn whole, whether or not it is kept
     let snapshot = ui.snapshot(&w.theme()).unwrap();
@@ -129,20 +143,20 @@ fn the_steps_clicked_through() {
     let top = tempfile::tempdir().unwrap();
     let home = top.path().join("home");
     let mut w = Wizard::new(setup(top.path()), false);
-    shot(&w, "installer-welcome");
+    shot(&mut w, "installer-welcome");
     let sent = act(&mut w, |ui| {
         ui.click(selector::id("theme")).unwrap();
     });
     assert!(matches!(sent[..], [Message::Theme]));
     assert!(w.light);
-    shot(&w, "installer-welcome-light");
+    shot(&mut w, "installer-welcome-light");
     drop(w.update(Message::Theme));
 
     act(&mut w, |ui| {
         ui.click("Begin").unwrap();
     });
     assert_eq!(w.step, Step::Licences);
-    shot(&w, "installer-licences");
+    shot(&mut w, "installer-licences");
     // without the agreement the button gives no message
     let sent = act(&mut w, |ui| {
         ui.click("Next").unwrap();
@@ -154,7 +168,7 @@ fn the_steps_clicked_through() {
         ui.click("llama.cpp, the embedding engine").unwrap();
     });
     assert_eq!(w.shown, 1);
-    shot(&w, "installer-licences-llama");
+    shot(&mut w, "installer-licences-llama");
     let sent = act(&mut w, |ui| {
         ui.click("I have read and agree to these licences").unwrap();
     });
@@ -163,7 +177,7 @@ fn the_steps_clicked_through() {
         ui.click("Next").unwrap();
     });
     assert_eq!(w.step, Step::Card);
-    shot(&w, "installer-card-looking");
+    shot(&mut w, "installer-card-looking");
 
     // a machine with a card of NVIDIA, which Vulkan lists too
     let found = Found {
@@ -181,7 +195,7 @@ fn the_steps_clicked_through() {
     };
     drop(w.update(Message::Found(Ok(found))));
     assert_eq!(w.variant, "cuda");
-    shot(&w, "installer-card-cuda");
+    shot(&mut w, "installer-card-cuda");
     // the licence of NVIDIA is asked for where its variant is chosen
     let sent = act(&mut w, |ui| {
         ui.click("Next").unwrap();
@@ -191,7 +205,7 @@ fn the_steps_clicked_through() {
         ui.click(selector::id("variant-vulkan")).unwrap();
     });
     assert_eq!(w.variant, "vulkan");
-    shot(&w, "installer-card-vulkan");
+    shot(&mut w, "installer-card-vulkan");
     act(&mut w, |ui| {
         ui.click("Next").unwrap();
     });
@@ -202,7 +216,7 @@ fn the_steps_clicked_through() {
     // answers at first. What either answer fetches is said, and why
     // the button gives nothing
     assert_eq!(w.chosen(), None);
-    shot(&w, "installer-models");
+    shot(&mut w, "installer-models");
     let sent = act(&mut w, |ui| {
         ui.find("What will you index?").unwrap();
         ui.find("Texts and documents").unwrap();
@@ -226,7 +240,7 @@ fn the_steps_clicked_through() {
         ui.click("fetch no model now").unwrap();
     });
     assert!(matches!(sent[..], [Message::Other(Some(Other::Nothing))]));
-    shot(&w, "installer-models-no-model");
+    shot(&mut w, "installer-models-no-model");
     // the question is put aside: its buttons give nothing
     let sent = act(&mut w, |ui| {
         ui.click(selector::id("pictures-yes")).unwrap();
@@ -242,7 +256,7 @@ fn the_steps_clicked_through() {
         ui.typewrite("/models/m.gguf");
     });
     assert_eq!(w.model_file, "/models/m.gguf");
-    shot(&w, "installer-models-file");
+    shot(&mut w, "installer-models-file");
     let sent = act(&mut w, |ui| {
         ui.click("back to the question").unwrap();
     });
@@ -261,7 +275,7 @@ fn the_steps_clicked_through() {
     });
     assert!(matches!(sent[..], [Message::Answer(Kind::Speech, true)]));
     // yes: what is fetched, its agreement and its note
-    shot(&w, "installer-models-speech");
+    shot(&mut w, "installer-models-speech");
     let sent = act(&mut w, |ui| {
         ui.find("Download: Whisper large-v3-turbo, about 0.6 GB.")
             .unwrap();
@@ -275,7 +289,7 @@ fn the_steps_clicked_through() {
     act(&mut w, |ui| {
         ui.click(selector::id("pictures-yes")).unwrap();
     });
-    shot(&w, "installer-models-both");
+    shot(&mut w, "installer-models-both");
     // and the question of the pictures as it was, with no answer
     w.answers[0].1 = None;
     assert_eq!((w.chosen(), w.agreed.speech), (None, true));
@@ -292,7 +306,7 @@ fn the_steps_clicked_through() {
     });
     assert!(matches!(sent[..], [Message::Answer(Kind::Pictures, true)]));
     assert_eq!(w.chosen(), Some(Chosen::Pictures));
-    shot(&w, "installer-models-pictures");
+    shot(&mut w, "installer-models-pictures");
     act(&mut w, |ui| {
         ui.find(
             "Download: Qwen3-VL-Embedding-2B, about 1.9 GB, in two files. It embeds texts \
@@ -309,7 +323,7 @@ fn the_steps_clicked_through() {
         ui.click(selector::id("pictures-no")).unwrap();
     });
     assert!(w.chosen() == Some(Chosen::Fetch) && !w.agreed.model && !w.can_next());
-    shot(&w, "installer-models-texts");
+    shot(&mut w, "installer-models-texts");
     act(&mut w, |ui| {
         ui.find("Download: Qwen3-Embedding-0.6B, about 0.6 GB.")
             .unwrap();
@@ -325,7 +339,7 @@ fn the_steps_clicked_through() {
     // the options: where, and the server of MCP. A program of the
     // name of the command is said, with its choice
     fs::write(home.join(".local/bin/aildb"), b"another").unwrap();
-    shot(&w, "installer-options");
+    shot(&mut w, "installer-options");
     act(&mut w, |ui| {
         ui.find("Where").unwrap();
         ui.find("MCP server").unwrap();
@@ -349,7 +363,7 @@ fn the_steps_clicked_through() {
         done: 31_000_000,
         of: 84_106_624,
     })));
-    shot(&w, "installer-installing");
+    shot(&mut w, "installer-installing");
     let sent = act(&mut w, |ui| {
         ui.click("Skip the model").unwrap();
     });
@@ -373,7 +387,7 @@ fn the_steps_clicked_through() {
     let done = w.perform(&mut |_| {});
     drop(w.update(Message::Installed(done.map(Box::new))));
     assert_eq!(w.step, Step::Done, "{:?}", w.error);
-    shot(&w, "installer-done");
+    shot(&mut w, "installer-done");
 
     drop(
         w.update(Message::Installed(Err(
@@ -381,11 +395,11 @@ fn the_steps_clicked_through() {
                 .to_string(),
         ))),
     );
-    shot(&w, "installer-failed");
+    shot(&mut w, "installer-failed");
 
     // the removal
     let mut remove = Wizard::new(setup(top.path()), true);
-    shot(&remove, "installer-remove");
+    shot(&mut remove, "installer-remove");
     let sent = act(&mut remove, |ui| {
         ui.click("Uninstall").unwrap();
     });
@@ -393,6 +407,6 @@ fn the_steps_clicked_through() {
     assert_eq!(remove.step, Step::Removing);
     let left = remove.remove();
     drop(remove.update(Message::Removed(left)));
-    shot(&remove, "installer-removed");
+    shot(&mut remove, "installer-removed");
     assert!(!home.join(".local/share/aildb").exists());
 }
