@@ -94,9 +94,10 @@ implementation suggestions below are open for review.
 
 ### Release
 
-- [ ] Release 0.2.0, which is the owner's: the engine named by the
-  tag `v0.4.0`, the merge, the tag `v0.2.0` and the installers of
-  the workflow, tried by hand as `docs/desktop.md` says.
+- [ ] The installers of 0.2.0 tried by hand as `docs/desktop.md`
+  says, on Windows and on macOS, and with a graphics card: the
+  version was released on 2026-12-20 with what the workflow built,
+  of which no machine has a card.
 
 ## The window
 
