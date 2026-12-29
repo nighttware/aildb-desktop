@@ -1,7 +1,7 @@
 ---
 title: A program of its own
-last-verified: 2026-12-18
-sources: Cargo.toml, src/main.rs, src/work.rs, docs/desktop.md
+last-verified: 2026-12-29
+sources: Cargo.toml, installer/Cargo.toml, src/main.rs, src/work.rs, docs/desktop.md
 status: current
 ---
 
@@ -74,3 +74,11 @@ package, in a repository of its own, under the rules of aildb.
   for the archives of aildb on that day. Rejected: payloads without
   the decoders, whose command `aildb` would give other records of a
   directory than the archive of aildb of the same version.
+- **Local path dependency during `version-0.2.1`** (2026-12-29).
+  While `aildb`'s `version-0.4.1` commits remain local and untagged,
+  `Cargo.toml` and `installer/Cargo.toml` temporarily point to
+  `path = "../aildb"` (and `path = "../../aildb"`) so workspace
+  tests build against `Texts::query_image` and `index::read_picture`.
+  Before merging or opening a pull request against `main`, both
+  manifests switch back to `git = "https://github.com/nighttware/aildb"`
+  with the pushed revision or tag `v0.4.1`.

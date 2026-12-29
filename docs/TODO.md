@@ -2,6 +2,14 @@
 
 What is left to do. What is done is in [BACKLOG.md](BACKLOG.md).
 
+## Release 0.2.1
+
+- [ ] Name the engine by `git = "https://github.com/nighttware/aildb"`
+  and `tag = "v0.4.1"` (or the pushed revision of `version-0.4.1`) in
+  `Cargo.toml` and `installer/Cargo.toml` before opening the pull
+  request: while `version-0.4.1` stays local, both manifests name the
+  sibling checkout `../aildb`.
+
 ## The model
 
 - [ ] A file of Qwen3-Embedding-0.6B of 4 bits compared with the one

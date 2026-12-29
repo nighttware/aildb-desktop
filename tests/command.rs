@@ -28,10 +28,24 @@ fn the_version_and_the_usage() {
         engine.starts_with(&format!("engine aildb {} (", aildb::VERSION)),
         "{engine}"
     );
-    // the revision of the engine is the one Cargo.lock has
+    // the revision of the engine is the one Cargo.lock has, or for a
+    // local path dependency a 12-character hexadecimal revision from
+    // the sibling checkout
     let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.lock")).unwrap();
     let revision = aildb_desktop::ENGINE_REVISION;
-    assert!(lock.contains(&format!("#{revision}")), "{revision}");
+    let locked_git = lock
+        .split("\n\n")
+        .find(|p| p.contains("name = \"aildb\"\n"))
+        .is_some_and(|p| p.contains("source = \"git+"));
+    if locked_git {
+        assert!(lock.contains(&format!("#{revision}")), "{revision}");
+    } else {
+        assert_eq!(revision.len(), 12, "{revision}");
+        assert!(
+            revision.chars().all(|c| c.is_ascii_hexdigit()),
+            "{revision}"
+        );
+    }
     let version = format!("{this}\n{engine}\n");
     for flag in ["--version", "-V"] {
         assert_eq!(run(&[flag]), (Some(0), version.clone(), String::new()));
