@@ -826,6 +826,9 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
 pub struct Asked {
     /// Words for a directory, numbers with commas for a file.
     pub query: String,
+    /// A picture of PNG or of JPEG to search by, for an indexed
+    /// directory whose model embeds pictures.
+    pub image: Option<PathBuf>,
     pub limit: String,
     /// Filters with spaces between them.
     pub filters: String,
@@ -869,10 +872,12 @@ impl Asked {
         set
     }
 
-    /// Every option as it is when nothing was asked; the words stay.
+    /// Every option as it is when nothing was asked; the words and any
+    /// attached picture stay.
     pub fn clear(&mut self) {
         *self = Asked {
             query: std::mem::take(&mut self.query),
+            image: self.image.take(),
             ..Asked::default()
         };
     }
@@ -1175,6 +1180,26 @@ pub fn indexed(dir: &Path) -> bool {
     index::index_path(dir).is_file()
 }
 
+/// Whether the index of `dir` was built with a model that embeds
+/// pictures (has a projector).
+pub fn directory_images(dir: &Path) -> bool {
+    let path = index::index_path(dir);
+    let Ok(index) = Index::open(&path) else {
+        return false;
+    };
+    let Some(raw) = index.root().sections.get(index::state::CONFIG) else {
+        return false;
+    };
+    index::state::Config::decode(raw).is_ok_and(|c| c.images())
+}
+
+/// A query picture made small for the composer and the turn bubble,
+/// read up to `MAX_PICTURE` bytes so oversized files are refused.
+pub fn query_picture(path: &Path) -> Result<Pixels, String> {
+    let bytes = index::read_picture(path).map_err(said)?;
+    pixels(&bytes, THUMB)
+}
+
 /// The options of the engine for a device that was chosen, or for
 /// the one llama.cpp chooses.
 fn engine_on(device: Option<&str>) -> embed::Options {
@@ -1184,12 +1209,12 @@ fn engine_on(device: Option<&str>) -> embed::Options {
     }
 }
 
-/// A search of an indexed directory for words, with the engine on
-/// `device`, or on the one llama.cpp chooses. The index is refreshed
-/// first unless `asked.stale`; the model stays loaded in `engines`.
-/// A refresh that finds another program writing the index is left
-/// out, and what is found says so: it is of the index as that program
-/// published it last.
+/// A search of an indexed directory for words or for a picture, with
+/// the engine on `device`, or on the one llama.cpp chooses. The index
+/// is refreshed first unless `asked.stale`; the model stays loaded in
+/// `engines`. A refresh that finds another program writing the index
+/// is left out, and what is found says so: it is of the index as that
+/// program published it last.
 pub fn search_directory(
     engines: &Engines,
     dir: &Path,
@@ -1197,9 +1222,15 @@ pub fn search_directory(
     device: Option<&str>,
 ) -> Result<Found, String> {
     let run = || -> Result<Found, Error> {
-        if asked.query.trim().is_empty() {
-            return Err(Error::Usage("a search needs words".into()));
-        }
+        let picture = match &asked.image {
+            Some(path) => Some(index::read_picture(path)?),
+            None => {
+                if asked.query.trim().is_empty() {
+                    return Err(Error::Usage("a search needs words or a picture".into()));
+                }
+                None
+            }
+        };
         let options = engine_on(device);
         let mut held = engines
             .0
@@ -1241,7 +1272,13 @@ pub fn search_directory(
                 Err(e) => return Err(e),
             }
         };
-        let vector = texts.query(&asked.query)?;
+        let vector = match (&asked.image, &picture) {
+            (Some(path), Some(bytes)) => texts.query_image(bytes).map_err(|e| match e {
+                Error::Image(why) => Error::Image(format!("{}: {why}", path.display())),
+                other => other,
+            })?,
+            _ => texts.query(&asked.query)?,
+        };
         let model = texts.config.model.clone();
         drop(held);
         let index = Index::open(&index::index_path(dir))?;
