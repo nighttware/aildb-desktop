@@ -95,9 +95,9 @@ implementation suggestions below are open for review.
 ### Release
 
 - [ ] The installers of 0.3.1 tried by hand as `docs/desktop.md`
-  says, on Windows 10 and 11, on macOS, and with a graphics card, of
-  which no machine of the workflow has one. The `.msi` of 0.3.0 opened
-  on Windows 11 and not on Windows 10.
+  says, on Windows 11, on macOS, and with a graphics card, of which no
+  machine of the workflow has one. The `.msi` was tried on Windows 10
+  in a virtual machine without a card.
 
 ## The window
 
