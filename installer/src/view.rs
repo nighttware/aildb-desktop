@@ -716,7 +716,7 @@ impl Wizard {
                     let licence = licences::cuda();
                     let mut about = column![
                         title("The libraries of NVIDIA CUDA", 15.0),
-                        licence_text(&licence, 104.0),
+                        licence_text(&licence, 230.0),
                     ]
                     .spacing(8);
                     if self.cuda_file.is_none() {

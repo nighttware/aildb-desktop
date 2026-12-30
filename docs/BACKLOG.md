@@ -641,3 +641,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The window of the installer 1120 points wide (2026-12-30), where
   it was 900: the list of the steps had taken 220 of them from the
   texts ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] The agreement of NVIDIA in a box of 230 points (2026-12-30),
+  where it was 104 and showed four lines
+  ([page](../.agents/knowledge/architecture/installer.md)).

@@ -823,6 +823,12 @@ follows was chosen on 2026-12-13 and waits for review.
   stays, in which every step was whole. The tests draw the window at
   the size it opens with, `wizard::WINDOW`, and not at one of their
   own. Waits for review.
+- **The agreement of NVIDIA has a box of 230 points** (2026-12-30).
+  It was 104, which showed four lines of a text that is agreed to,
+  over an empty part of the step. 230 is what leaves the three
+  variants, the box and the agreement in the window without a scroll.
+  Rejected: a box that fills what is left, which in a window made
+  short leaves no line to read. Waits for review.
 - **Per-user Windows MSI with external payload archives**
   (2026-12-29). Distributing a standalone ~75 MB `.exe` carrying
   embedded `.tar.gz` payloads triggers browser download warnings

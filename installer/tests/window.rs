@@ -193,6 +193,12 @@ fn the_steps_clicked_through() {
     drop(w.update(Message::Found(Ok(found))));
     assert_eq!(w.variant, "cuda");
     shot(&mut w, "installer-card-cuda");
+    // the box of its text takes the room of the step, and what is
+    // under it is seen without a scroll
+    let agree = sim(&w)
+        .find("I have read and agree to the licence of NVIDIA for these libraries")
+        .unwrap();
+    assert_eq!(agree.visible_bounds(), Some(agree.bounds()));
     // the licence of NVIDIA is asked for where its variant is chosen
     let sent = act(&mut w, |ui| {
         ui.click("Next").unwrap();
