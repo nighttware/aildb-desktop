@@ -685,3 +685,12 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   not found and that the driver may be missing (2026-12-30), and no
   longer the path of a temporary file and a status alone
   (`installer/src/detect.rs`, `installer/tests/detect.rs`).
+- [x] The version 0.3.1 released (2026-12-30): the tag `v0.3.1`
+  names the merge `bfca357` of the pull request 25, with the engine
+  at its tag `v0.4.1`. Its release has the five installers and the
+  two payloads of CUDA that the run 52808142538 of the workflow built
+  for the commit `cc66fc9`, from which the merge differs in
+  `tests/windows_start.rs` alone, each with its `.sha256`, which were
+  checked against their sums before they were published. The `.msi`
+  was tried by a person in the virtual machine of Windows 10 where
+  that of 0.3.0 opened no window.

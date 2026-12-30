@@ -392,4 +392,6 @@ the executable of aildb, and holds here. It waits for review.
   message. The program is started again and not the
   window, since winit makes one event loop for a process. Rejected:
   the processor always, which leaves a card unused; and a second
-  process that watches the window. Waits for review.
+  process that watches the window. The installer of 0.3.1 was tried in
+  that machine of Windows 10 by a person on 2026-12-30, and it works.
+  Waits for review.
