@@ -679,7 +679,11 @@ impl App {
         // turns that go now: what it finds is of another session and
         // is not shown, and the window does not wait for it
         self.session += 1;
-        self.pending_search = None;
+        if let Some(pending) = self.pending_search.take() {
+            // no worker was started for a deferred search, so Found
+            // will never arrive to remove its session entry
+            self.searches.remove(&pending.session);
+        }
         if self.searching {
             self.searching = false;
             self.status = Status::Idle;
@@ -966,6 +970,11 @@ impl App {
     /// picture's single read to finish, for tests.
     pub fn search_pending(&self) -> bool {
         self.pending_search.is_some()
+    }
+
+    /// How many in-flight search sessions are tracked, for tests.
+    pub fn searches_tracked(&self) -> usize {
+        self.searches.len()
     }
 
     /// Attach a picture file to the Search composer, read its bytes

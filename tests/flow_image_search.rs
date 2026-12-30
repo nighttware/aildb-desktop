@@ -338,3 +338,66 @@ fn failed_query_image_load_fails_pending_and_subsequent_search() {
     send(&mut app, [Message::Found(session, found)]);
     assert_eq!(app.results[0].title(), "equipment/pump.png");
 }
+
+#[test]
+fn cancelling_deferred_search_clears_session_while_active_worker_stays_tracked() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = indexed(top.path(), true);
+
+    let photo = top.path().join("photo.png");
+    let pump_bytes = common::png(180, 140, "centrifugal pump flange angle", |_, _| {
+        [50, 120, 215]
+    });
+    std::fs::write(&photo, &pump_bytes).unwrap();
+
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(
+        &mut app,
+        [Message::Entry(dir.display().to_string()), Message::AddEntry],
+    );
+
+    // 1. Cancel a deferred search before dispatch three times in a row:
+    //    no stale session entry may accumulate in App.searches.
+    for _ in 0..3 {
+        send(&mut app, [Message::PickedSearchImage(Some(photo.clone()))]);
+        let id = app.query_image_seq();
+        let loaded = work::load_query_picture(&photo);
+        send(&mut app, [Message::Search]);
+        assert!(app.search_pending());
+        assert_eq!(app.searches_tracked(), 1);
+
+        send(&mut app, [Message::NewSession]);
+        assert!(!app.search_pending());
+        assert!(!app.busy());
+        assert_eq!(app.searches_tracked(), 0);
+
+        // delivering the stale load afterwards neither dispatches nor tracks a session
+        send(&mut app, [Message::QueryImageLoaded(id, loaded)]);
+        assert!(!app.search_pending());
+        assert!(!app.busy());
+        assert_eq!(app.searches_tracked(), 0);
+    }
+
+    // 2. Cancel after a worker is already active: its session stays
+    //    tracked until Found arrives so a directory refresh still
+    //    updates index_seen, and Found then removes it.
+    send(&mut app, [Message::PickedSearchImage(Some(photo.clone()))]);
+    let id = app.query_image_seq();
+    let loaded = work::load_query_picture(&photo);
+    send(&mut app, [Message::QueryImageLoaded(id, loaded)]);
+    send(&mut app, [Message::Search]);
+    assert!(!app.search_pending());
+    assert_eq!(app.searches_tracked(), 1);
+    let old_session = app.session;
+    let asked_snapshot = app.asked.clone();
+
+    send(&mut app, [Message::NewSession]);
+    assert_eq!(app.searches_tracked(), 1);
+    let seen_before = app.index_seen();
+
+    let found = work::search_directory(app.engines(), &dir, &asked_snapshot, None);
+    send(&mut app, [Message::Found(old_session, found)]);
+    assert_eq!(app.searches_tracked(), 0);
+    assert!(app.index_seen() > seen_before);
+    assert!(app.turns.is_empty());
+}
