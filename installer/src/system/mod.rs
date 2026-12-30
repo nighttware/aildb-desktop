@@ -139,6 +139,38 @@ pub fn undo_key(key: &str) -> std::result::Result<(), String> {
     Err(format!("the key {key} is removed only on Windows"))
 }
 
+/// Whether `code` is a canonical Windows Installer product GUID
+/// (`{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`), checked before it is
+/// passed to `msiexec /x`.
+pub fn valid_product_code(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    if bytes.len() != 38 || bytes[0] != b'{' || bytes[37] != b'}' {
+        return false;
+    }
+    for (i, &b) in bytes[1..37].iter().enumerate() {
+        let hyphen = matches!(i, 8 | 13 | 18 | 23);
+        if hyphen {
+            if b != b'-' {
+                return false;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Remove the Windows MSI staging package (`aildb Setup`) recorded in
+/// the user's registry when an application installed from it is
+/// uninstalled. Does nothing on other systems or when no staging MSI
+/// is registered.
+pub fn cleanup_setup() -> Option<String> {
+    #[cfg(windows)]
+    return windows::cleanup_setup();
+    #[cfg(not(windows))]
+    None
+}
+
 /// A file that could not be removed is put out of the way, where the
 /// system lets that be done to a program that is running: Windows.
 /// Elsewhere the error stays what it was.

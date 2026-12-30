@@ -845,14 +845,22 @@ and 256 px) as a Win32 icon resource via `embed-resource`
 resource collision), and both windows set their runtime icon from
 `installer/assets/aildb.png`. The release artifact for Windows is
 a per-user MSI (`aildb-installer-<version>-<machine>-windows.msi`,
-built with WiX 5 from `installer/windows/aildb-installer.wxs`) that
-unpacks `aildb-installer.exe` without embedded payloads and places
-the carried `cpu.tar.gz` and `vulkan.tar.gz` archives in
-`%LOCALAPPDATA%\aildb-setup\payloads\`, launching the installer
-window automatically on interactive installs (`UILevel > 2`) while
-staying silent under `msiexec /i ... /qn`. `ARPSYSTEMCOMPONENT=1`
-keeps Windows Installed Apps to the single `aildb` entry registered
-by `aildb-installer`.
+built with WiX 5 from `installer/windows/aildb-installer.wxs`,
+registered as `aildb Setup`) that unpacks `aildb-installer.exe`
+without embedded payloads and places the carried `cpu.tar.gz` and
+`vulkan.tar.gz` archives in `%LOCALAPPDATA%\aildb-setup\payloads\`,
+launching the installer window on interactive installs and
+maintenance re-runs (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND
+UILevel > 2`) while staying silent under `msiexec /i ... /qn` and
+never launching on removal or upgrades. Cancelling the wizard at
+Welcome leaves `aildb Setup` visible in Installed Apps (for Repair
+or Uninstall) and lets double-clicking the same MSI reopen setup.
+The MSI records its `ProductCode` and staging directory under
+`HKEY_CURRENT_USER\Software\aildb\Setup`; when `aildb` is removed
+through `aildb-installer --uninstall`, the uninstaller validates that
+GUID and runs `msiexec /x <ProductCode> /qn` so the staging MSI
+registration and `%LOCALAPPDATA%\aildb-setup` payloads are removed
+together with the application.
 
 The removal takes the directory out of `Path` and removes the key.
 Windows removes no program while it runs, and the one that removes

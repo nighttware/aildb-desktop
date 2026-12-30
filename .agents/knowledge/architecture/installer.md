@@ -826,11 +826,18 @@ follows was chosen on 2026-12-13 and waits for review.
   the built archives so `installer/build.rs` records each expected
   variant's byte length and SHA-256 in `EXTERNAL`, then packages
   `aildb-installer.exe` beside `payloads/<variant>.tar.gz` inside a
-  per-user WiX 5 MSI (`installer/windows/aildb-installer.wxs`)
-  installing to `%LOCALAPPDATA%\aildb-setup` with
-  `ARPSYSTEMCOMPONENT=1` (so the single Installed Apps entry stays
-  the one `aildb-installer` registers) and launching
-  `aildb-installer.exe` on interactive installs (`UILevel > 2`).
+  per-user WiX 5 MSI (`installer/windows/aildb-installer.wxs`,
+  registered as `aildb Setup` with `ARPNOMODIFY=1`) installing to
+  `%LOCALAPPDATA%\aildb-setup` and launching `aildb-installer.exe`
+  on interactive installs and maintenance re-runs
+  (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND UILevel > 2`).
+  Cancelling at Welcome leaves `aildb Setup` visible in Installed
+  Apps (Repair reopens setup, Uninstall removes staging files) and
+  double-clicking the same MSI reopens the wizard. The MSI writes
+  `ProductCode` and `SetupDir` to `HKCU\Software\aildb\Setup`, and
+  `aildb-installer --uninstall` validates the GUID and invokes
+  `msiexec /x <ProductCode> /qn` so uninstalling `aildb` also
+  removes the staging MSI registration and payloads.
   `payload::carried` and `Payload::of` inspect `payloads/` only for
   variants recorded in `EXTERNAL`, reading and verifying exact
   length and SHA-256 into `Payload::Bytes` before probing or

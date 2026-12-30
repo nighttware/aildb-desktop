@@ -118,7 +118,16 @@ jobs:
               files=$HOME/.local/share/aildb ;;
             Windows)
               msi=$(ls build/dist/aildb-installer-*.msi)
+              # 1. Quiet install stays silent (LaunchInstaller skipped)
               MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-install.log")"
+              tr -d '\0' < "$RUNNER_TEMP/msi-install.log" | grep -q "Skipping action: LaunchInstaller"
+              # 2. Simulate cancel at Welcome then retry with the same MSI:
+              #    basic UI (UILevel=3 > 2) on an already-installed MSI runs
+              #    LaunchInstaller again instead of skipping on Installed
+              MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qb /l*v "$(cygpath -w "$RUNNER_TEMP/msi-retry.log")"
+              sleep 1
+              taskkill //IM aildb-installer.exe //F >/dev/null 2>&1 || true
+              tr -d '\0' < "$RUNNER_TEMP/msi-retry.log" | grep -q "Doing action: LaunchInstaller"
               installer="$LOCALAPPDATA/aildb-setup/aildb-installer.exe"
               files=$LOCALAPPDATA/Programs/aildb ;;
             macOS)
@@ -131,6 +140,13 @@ jobs:
           printf '%s\n' '{"name":"east","vector":[1,0,0]}' \
             '{"name":"north","vector":[0,1,0]}' '{"name":"up","vector":[0,0,1]}' > "$RUNNER_TEMP/records.jsonl"
           for variant in ${{ matrix.variants }}; do
+            # On Windows, the previous iteration's uninstall removed the
+            # staging MSI too; reinstall with the same MSI to exercise
+            # uninstall-then-reinstall end-to-end
+            if [ "$RUNNER_OS" = Windows ] && [ ! -e "$installer" ]; then
+              MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-reinstall-$variant.log")"
+              tr -d '\0' < "$RUNNER_TEMP/msi-reinstall-$variant.log" | grep -q "Skipping action: LaunchInstaller"
+            fi
             # the payload of CUDA is fetched from a release, which
             # there is none of yet: it is given as the file it is
             payload=
@@ -149,13 +165,14 @@ jobs:
               grep -q '"score":0.970495,"name":"north"' got
             fi
             "$files/aildb-installer" --uninstall --silent
-            # on Windows the directory goes once the uninstaller ends
-            [ "$RUNNER_OS" = Windows ] || [ ! -e "$files" ]
+            # on Windows the directory goes once the uninstaller ends,
+            # and the uninstaller also removes the staging MSI package
+            if [ "$RUNNER_OS" = Windows ]; then
+              [ ! -e "$LOCALAPPDATA/aildb-setup" ]
+            else
+              [ ! -e "$files" ]
+            fi
           done
-          if [ "$RUNNER_OS" = Windows ]; then
-            MSYS_NO_PATHCONV=1 msiexec /x "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-uninstall.log")"
-            [ ! -e "$LOCALAPPDATA/aildb-setup" ]
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: aildb-installer-${{ matrix.os }}

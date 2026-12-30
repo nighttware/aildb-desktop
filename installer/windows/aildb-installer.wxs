@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="aildb"
+  <Package Name="aildb Setup"
            Manufacturer="aildb"
            Version="$(var.Version)"
            UpgradeCode="E4F9A21C-7C42-4B61-9A3E-8E3B5D9C41F0"
@@ -10,12 +10,14 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="none" />
     <Icon Id="AildbIcon" SourceFile="$(var.AssetsDir)\aildb.ico" />
     <Property Id="ARPPRODUCTICON" Value="AildbIcon" />
-    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="SETUPDIR" Name="aildb-setup">
         <Component Id="InstallerFiles" Guid="9B7A2D6E-3D0A-4F8B-A1E3-1D74C38F22A1">
           <RegistryValue Root="HKCU" Key="Software\aildb\Setup" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+          <RegistryValue Root="HKCU" Key="Software\aildb\Setup" Name="ProductCode" Type="string" Value="[ProductCode]" />
+          <RegistryValue Root="HKCU" Key="Software\aildb\Setup" Name="SetupDir" Type="string" Value="[SETUPDIR]" />
           <RemoveFolder Id="RemoveSetupDir" On="uninstall" />
           <File Id="InstallerExe" Source="$(var.InstallerDir)\aildb-installer.exe" KeyPath="no" />
           <File Id="LicenseFile" Source="$(var.SourceDir)\LICENSE" KeyPath="no" />
@@ -42,7 +44,9 @@
                   Return="asyncNoWait" />
 
     <InstallExecuteSequence>
-      <Custom Action="LaunchInstaller" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
+      <Custom Action="LaunchInstaller"
+              After="InstallFinalize"
+              Condition="(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND UILevel &gt; 2" />
     </InstallExecuteSequence>
   </Package>
 </Wix>

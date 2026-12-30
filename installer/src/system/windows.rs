@@ -20,6 +20,10 @@ const ENVIRONMENT: &str = "Environment";
 /// The key by which Windows lists the program among the installed.
 pub const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\aildb";
 
+/// The key where the Windows MSI staging package (`aildb Setup`)
+/// records its `ProductCode` and staging directory.
+pub const SETUP: &str = r"Software\aildb\Setup";
+
 pub fn places(env: &Env, dir: Option<&Path>) -> Result<Places> {
     let files = match dir {
         Some(dir) => dir.to_path_buf(),
@@ -157,6 +161,52 @@ pub fn aside(path: &Path) -> io::Result<()> {
         std::process::id()
     ));
     std::fs::rename(path, to)
+}
+
+/// Uninstall the per-user MSI staging package (`aildb Setup`) when
+/// `aildb` itself is uninstalled, so its Windows Installer
+/// registration and `%LOCALAPPDATA%\aildb-setup\payloads\` archives
+/// are not left behind. Skips when the running executable is inside
+/// the staging directory itself.
+pub fn cleanup_setup() -> Option<String> {
+    const ERROR_UNKNOWN_PRODUCT: i32 = 1605;
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(SETUP, KEY_READ)
+        .ok()?;
+    let code: String = key.get_value("ProductCode").ok()?;
+    let code = code.trim();
+    if !super::valid_product_code(code) {
+        return None;
+    }
+    let setup_dir: Option<PathBuf> = key
+        .get_value::<String, _>("SetupDir")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    drop(key);
+    if let (Ok(exe), Some(dir)) = (std::env::current_exe(), setup_dir.as_deref())
+        && exe
+            .parent()
+            .is_some_and(|p| same_file::is_same_file(p, dir).unwrap_or(false))
+    {
+        return None;
+    }
+    let msiexec = std::env::var_os("SystemRoot")
+        .map(|root| PathBuf::from(root).join("System32").join("msiexec.exe"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("msiexec"));
+    match std::process::Command::new(msiexec)
+        .args(["/x", code, "/qn"])
+        .status()
+    {
+        Ok(status) if status.success() || status.code() == Some(ERROR_UNKNOWN_PRODUCT) => None,
+        Ok(status) => Some(format!(
+            "the Windows setup package {code} was not removed (msiexec exited with {status})"
+        )),
+        Err(e) => Some(format!(
+            "the Windows setup package {code} was not removed: {e}"
+        )),
+    }
 }
 
 /// An argument of a command line as Windows reads one.
