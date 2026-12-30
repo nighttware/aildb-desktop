@@ -83,11 +83,28 @@ pub fn run(command: &mut Command) -> std::io::Result<Output> {
     }
 }
 
+/// What a line says where a library was not found. The status names
+/// none, so the driver is said as what may be missing.
+pub const NOT_FOUND: &str = "A library that it needs was not found (0xc0000135): \
+     the driver of such a card may not be on this machine";
+
+/// Why a command ended, where Windows says it by a status that a
+/// person cannot read: `0xC0000135` is a library that was not found.
+/// Most often it is `vulkan-1.dll` or `nvcuda.dll`, which a driver
+/// brings; it may be one that is installed beside the executable, as
+/// those of CUDA are.
+pub fn ended(code: Option<i32>) -> Option<&'static str> {
+    (code == Some(0xC000_0135_u32 as i32)).then_some(NOT_FOUND)
+}
+
 /// The devices of an executable `aildb`, which is run for them. The
 /// error is a line that says why it has none to give.
 pub fn devices(aildb: &Path) -> std::result::Result<Vec<Device>, String> {
     let ran = run(Command::new(aildb).arg("devices"))
         .map_err(|e| format!("{} does not start: {e}", aildb.display()))?;
+    if let Some(why) = ended(ran.status.code()) {
+        return Err(why.to_string());
+    }
     if !ran.status.success() {
         let said = String::from_utf8_lossy(&ran.stderr);
         let said = said.lines().next().unwrap_or("").trim();

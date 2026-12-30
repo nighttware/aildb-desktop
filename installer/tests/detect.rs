@@ -371,3 +371,15 @@ fn a_card_of_little_memory_is_offered_and_not_taken() {
         (some("vulkan"), "vulkan cpu".to_string())
     );
 }
+
+/// Windows says by a number that a library was not found, and not
+/// which: the line of the variant keeps the number and says the driver
+/// as what may be missing. Any other status is left as it is.
+#[test]
+fn a_library_that_is_not_there_is_said_in_words() {
+    let said = detect::ended(Some(-1073741515)).unwrap();
+    assert!(said.contains("0xc0000135"), "{said}");
+    assert!(said.contains("may not be on this machine"), "{said}");
+    assert_eq!(detect::ended(Some(1)), None);
+    assert_eq!(detect::ended(None), None);
+}

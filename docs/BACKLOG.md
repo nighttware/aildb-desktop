@@ -675,9 +675,13 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   installer of 0.3.0 ended with no window and no message. The
   processor draws where there is no card, a window that the card
   fails to open is started again so, and one that does not open says
-  why (`src/start.rs`, `tests/start.rs`, `tests/windows_start.rs`, `tools/window-check.sh`,
-  `docs/desktop.md`).
+  why (`src/start.rs`, `tests/start.rs`, `tests/windows_start.rs`,
+  `tools/window-check.sh`, `docs/desktop.md`).
 - [x] The executables of Windows have the runtime of Visual C++ in
   them (2026-12-30), which a machine may not have
   (`.cargo/config.toml`, `tests/windows_runtime.rs`,
   `installer/tests/windows_runtime.rs`, `docs/install.md`).
+- [x] The step of the graphics card says in words that a library was
+  not found and that the driver may be missing (2026-12-30), and no
+  longer the path of a temporary file and a status alone
+  (`installer/src/detect.rs`, `installer/tests/detect.rs`).
