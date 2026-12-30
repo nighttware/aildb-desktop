@@ -296,3 +296,17 @@ the executable of aildb, and holds here. It waits for review.
   points, which a test looks for. The other icons have square ends
   and corners, and Index is what goes into a file, no longer a stack.
   Waits for review.
+- **A light passes over the words of a running job** (2026-12-30),
+  from the left to the right, each 1.8 seconds over the verb of what
+  is done (`searching`, `indexing`, `checking`, `reading`,
+  `building`, `stopping`) and each 14 seconds over `Light mode` or
+  `Dark mode`. It is a widget (`src/glow.rs`) that keeps its own time
+  and asks for its next frame, thirty in a second while the light is
+  there and one when the next pass begins: the state of the window
+  has no message of it. The word is drawn once for each of 28 slices,
+  of which the slice alone is seen, so its letters keep their places.
+  Rejected: `iced::time::every`, which the executor of this window,
+  the thread pool, has not; a color for each letter, which is seen in
+  steps. iced and winit do not say whether the system asks for less
+  movement, so `still` of `gui.json` does, and no view has a control
+  for it. Waits for review.

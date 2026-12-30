@@ -8,6 +8,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Padding};
 
+use crate::glow::{Pace, glow};
 use crate::icons::{Icon, Tone, icon};
 use crate::settings::Tab;
 use crate::theme::{self, BannerKind};
@@ -838,6 +839,34 @@ impl App {
         }
     }
 
+    /// How often a light passes over a word: never where the settings
+    /// ask for no movement.
+    fn pace(&self, pace: Pace) -> Pace {
+        if self.settings.still {
+            Pace::Still
+        } else {
+            pace
+        }
+    }
+
+    /// What is being done, its verb with the light over it: a path
+    /// after it stays as it is.
+    fn working<'a>(&self, what: &'a str) -> El<'a> {
+        let (verb, rest) = what.split_once(' ').unwrap_or((what, ""));
+        let pace = self.pace(Pace::Busy);
+        if rest.is_empty() {
+            return glow(format!("{verb}..."), 13.0, pace);
+        }
+        row![
+            glow(verb, 13.0, pace),
+            text(format!("{rest}..."))
+                .size(13)
+                .style(theme::secondary_text),
+        ]
+        .spacing(4)
+        .into()
+    }
+
     pub fn view(&self) -> El<'_> {
         // the sidebar and its rule have their two places whether
         // they are shown or not, so that what is beside them keeps
@@ -926,12 +955,7 @@ impl App {
         match self.shown_status() {
             Status::Idle => {}
             Status::Working(what) => {
-                right = right.push(status_mark(
-                    Icon::Diamond,
-                    Tone::Accent,
-                    format!("{what}..."),
-                    theme::accent_text,
-                ));
+                right = right.push(self.working(what));
             }
             Status::Done(what) => {
                 right = right.push(status_mark(
@@ -1171,12 +1195,15 @@ impl App {
                         15.0,
                         Tone::Secondary
                     ),
-                    text(if self.settings.light {
-                        "Dark mode"
-                    } else {
-                        "Light mode"
-                    })
-                    .size(13),
+                    glow(
+                        if self.settings.light {
+                            "Dark mode"
+                        } else {
+                            "Light mode"
+                        },
+                        13.0,
+                        self.pace(Pace::Idle)
+                    ),
                 ]
                 .spacing(9)
                 .align_y(Alignment::Center),
@@ -1714,12 +1741,7 @@ impl App {
 
         // Response block (left-aligned)
         let response: El = match &turn.outcome {
-            TurnOutcome::Searching => status_mark(
-                Icon::Diamond,
-                Tone::Accent,
-                "Searching...",
-                theme::secondary_text,
-            ),
+            TurnOutcome::Searching => glow("Searching...", 13.0, self.pace(Pace::Busy)),
             TurnOutcome::Error(err) => container(
                 row![
                     icon(Icon::Alert, 16.0, Tone::Danger),

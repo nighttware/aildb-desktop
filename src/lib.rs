@@ -6,6 +6,7 @@
 //! of aildb and starts no command of it; the one program it starts is
 //! the one of the system that opens a file (`work::opener`).
 
+pub mod glow;
 pub mod icons;
 pub mod settings;
 pub mod theme;

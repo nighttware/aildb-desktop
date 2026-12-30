@@ -617,3 +617,8 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   windows and in `aildb.svg`, `aildb.png` and `aildb.ico`, which
   `tools/icons.py` writes; a test finds it in the files
   ([page](../.agents/knowledge/architecture/window.md)).
+- [x] A light over the words of a running job (2026-12-30), and once
+  in a while over the switch of the palette: `src/glow.rs`, a widget
+  that asks for a frame only while the light is there, and `still` of
+  `gui.json`, with which nothing moves
+  ([page](../.agents/knowledge/architecture/window.md)).

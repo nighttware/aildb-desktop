@@ -116,6 +116,8 @@ pub const RECENT: usize = 12;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
     pub light: bool,
+    /// Whether nothing moves by itself: no light passes over a word.
+    pub still: bool,
     pub tab: Tab,
     /// The pinned targets first, then the others, the last used first.
     pub targets: Vec<Target>,
@@ -173,6 +175,7 @@ impl Settings {
             .unwrap_or_default();
         Settings {
             light: v["theme"] == json!("light"),
+            still: v["still"] == json!(true),
             tab: Tab::from_name(v["tab"].as_str().unwrap_or("")),
             targets,
             selected: v["selected"].as_str().map(PathBuf::from),
@@ -192,6 +195,7 @@ impl Settings {
             .collect();
         let v = json!({
             "theme": if self.light { "light" } else { "dark" },
+            "still": self.still,
             "tab": self.tab.name(),
             "targets": targets,
             "selected": self.selected.as_ref().and_then(|p| p.to_str()),

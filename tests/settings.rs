@@ -12,6 +12,7 @@ fn settings_read_back() {
     assert_eq!(Settings::load(&file), Settings::default());
     let mut s = Settings {
         light: true,
+        still: true,
         tab: Tab::Browser,
         ..Default::default()
     };
@@ -52,6 +53,7 @@ fn settings_read_back() {
     assert_eq!(model.projector, "");
     assert_eq!(model.speech_model, "");
     assert_eq!((old.last, old.device), (None, None));
+    assert!(!old.still);
     s.save(&file).unwrap();
     assert!(!file.with_extension("json.tmp").exists());
     // a file that is not what this wrote is a first run

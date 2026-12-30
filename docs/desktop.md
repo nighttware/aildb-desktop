@@ -82,8 +82,10 @@ it fetched (`docs/install.md`). `last` is the same three of the
 directory that the window indexed last, as its index has them once
 the run ended: what is written into the inputs while a run goes, or
 for a run that is stopped before it publishes, is of no index and
-is not kept. `device` is the name of the device that was chosen in
-Index. An installation of another variant keeps it, and the engine
+is not kept. `still`, when it is `true`, keeps the light from passing over the words
+of a running job and over the switch of the palette: it is written by
+hand, since the window has no control for it. `device` is the name of
+the device that was chosen in Index. An installation of another variant keeps it, and the engine
 of that variant can be without the device: one for the processor has
 no `Vulkan0`. Before a search of a directory and before a run of the
 index, and when Index is shown, a device that the engine of the
