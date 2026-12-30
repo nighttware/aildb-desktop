@@ -134,6 +134,18 @@ struct Session {
     place: Option<Place>,
 }
 
+/// A picture search submitted while the attached picture's bytes and
+/// thumbnail are still being read off the UI thread. Once
+/// `QueryImageLoaded` arrives for `image_id`, the search either
+/// dispatches with those exact bytes or fails cleanly with the
+/// loader's error.
+struct PendingSearch {
+    session: u64,
+    image_id: u64,
+    target: PathBuf,
+    asked: Asked,
+}
+
 /// The record a preview is read for: the state of the index it is
 /// read from, by the number that is counted up whenever the index may
 /// be another, the view it is in, the name of the record, and the
@@ -363,6 +375,15 @@ pub struct App {
     /// Monotonic id assigned to each attached query picture so two
     /// attachments at the same path keep distinct thumbnails and bytes.
     query_image_seq: u64,
+    /// The attachment id whose bytes and thumbnail are currently being
+    /// read off the UI thread.
+    loading_query_image: Option<u64>,
+    /// The error reported by `QueryImageLoaded` for the currently
+    /// attached picture, if loading failed before submission.
+    query_image_error: Option<(u64, String)>,
+    /// A search waiting for `loading_query_image` to deliver its bytes
+    /// so the thumbnail and the search worker always share one read.
+    pending_search: Option<PendingSearch>,
     /// Counted up whenever the index in view may be another: a target
     /// opened, a search done, which refreshes the index of a
     /// directory, a run of the Index view ended, a file checked. What
@@ -519,6 +540,9 @@ impl App {
             directory_images,
             query_thumbs: HashMap::new(),
             query_image_seq: 0,
+            loading_query_image: None,
+            query_image_error: None,
+            pending_search: None,
             index_seen: 0,
             reading: false,
             let_go: Default::default(),
@@ -655,6 +679,7 @@ impl App {
         // turns that go now: what it finds is of another session and
         // is not shown, and the window does not wait for it
         self.session += 1;
+        self.pending_search = None;
         if self.searching {
             self.searching = false;
             self.status = Status::Idle;
@@ -842,6 +867,8 @@ impl App {
         }
         self.read_indexing();
         self.asked.image = None;
+        self.loading_query_image = None;
+        self.query_image_error = None;
         self.query_image_seq += 1;
         self.clear_search_session();
         self.restore_session();
@@ -935,6 +962,12 @@ impl App {
         self.query_thumbs.len()
     }
 
+    /// Whether a submitted picture search is waiting for its attached
+    /// picture's single read to finish, for tests.
+    pub fn search_pending(&self) -> bool {
+        self.pending_search.is_some()
+    }
+
     /// Attach a picture file to the Search composer, read its bytes
     /// and decode its thumbnail off the UI thread under a fresh id.
     fn attach_search_image(&mut self, path: PathBuf) -> Task<Message> {
@@ -942,6 +975,8 @@ impl App {
         self.query_image_seq += 1;
         let id = self.query_image_seq;
         self.asked.image = Some(work::QueryPicture::new(id, path.clone()));
+        self.loading_query_image = Some(id);
+        self.query_image_error = None;
         self.prune_thumbs();
         job(
             move || Ok(work::load_query_picture(&path)),
@@ -953,6 +988,38 @@ impl App {
                 Message::QueryImageLoaded(id, outcome)
             },
         )
+    }
+
+    /// Start the search worker for `asked` against `target` in
+    /// `session`, using the already-loaded query picture bytes when
+    /// searching by picture.
+    fn run_search_job(&self, session: u64, target: PathBuf, asked: Asked) -> Task<Message> {
+        let engines = self.engines.clone();
+        let device = self.settings.device.clone();
+        job(
+            move || match target.is_dir() {
+                true => work::search_directory(&engines, &target, &asked, device.as_deref()),
+                false => work::search_file(&target, &asked),
+            },
+            move |found| Message::Found(session, found),
+        )
+    }
+
+    /// Fail an in-progress search turn cleanly (for example when its
+    /// attached picture could not be read).
+    fn fail_pending_search(&mut self, session: u64, error: String) {
+        self.searches.remove(&session);
+        self.searching = false;
+        self.follow = None;
+        if let Some(last) = self.turns.last_mut()
+            && matches!(last.outcome, TurnOutcome::Searching)
+        {
+            last.outcome = TurnOutcome::Error(error.clone());
+        }
+        self.status = Status::Failed(error);
+        self.results.clear();
+        self.selected = None;
+        self.preview_open = false;
     }
 
     /// Window subscriptions: listen for files dropped onto the window.
@@ -1130,6 +1197,8 @@ impl App {
                 self.settings.tab = Tab::Search;
                 self.asked.query.clear();
                 self.asked.image = None;
+                self.loading_query_image = None;
+                self.query_image_error = None;
                 self.query_image_seq += 1;
                 self.clear_search_session();
                 if !self.busy() {
@@ -1194,6 +1263,8 @@ impl App {
             Message::Query(text) => {
                 if !text.is_empty() && self.asked.image.is_some() {
                     self.asked.image = None;
+                    self.loading_query_image = None;
+                    self.query_image_error = None;
                     self.query_image_seq += 1;
                     self.prune_thumbs();
                 }
@@ -1217,11 +1288,20 @@ impl App {
             }
             Message::ClearSearchImage => {
                 self.asked.image = None;
+                self.loading_query_image = None;
+                self.query_image_error = None;
                 self.query_image_seq += 1;
                 self.prune_thumbs();
             }
             Message::QueryImageLoaded(id, outcome) => {
-                let mut needed = self.asked.image.as_ref().is_some_and(|p| p.id == id);
+                if self.loading_query_image == Some(id) {
+                    self.loading_query_image = None;
+                }
+                let mut needed = self.asked.image.as_ref().is_some_and(|p| p.id == id)
+                    || self
+                        .pending_search
+                        .as_ref()
+                        .is_some_and(|p| p.image_id == id);
                 if !needed {
                     needed = self
                         .turns
@@ -1233,21 +1313,55 @@ impl App {
                                 .any(|t| t.image.as_ref().is_some_and(|p| p.id == id))
                         });
                 }
-                if needed && let Ok((bytes, pixels)) = outcome {
-                    self.query_thumbs.insert(id, handle(&pixels));
-                    if let Some(pic) = self.asked.image.as_mut().filter(|p| p.id == id) {
-                        pic.bytes = Some(std::sync::Arc::clone(&bytes));
-                    }
-                    for turn in &mut self.turns {
-                        if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
-                            pic.bytes = Some(std::sync::Arc::clone(&bytes));
-                        }
-                    }
-                    for session in self.kept.values_mut() {
-                        for turn in &mut session.turns {
-                            if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
+                match outcome {
+                    Ok((bytes, pixels)) => {
+                        if needed {
+                            self.query_thumbs.insert(id, handle(&pixels));
+                            if let Some(pic) = self.asked.image.as_mut().filter(|p| p.id == id) {
                                 pic.bytes = Some(std::sync::Arc::clone(&bytes));
                             }
+                            for turn in &mut self.turns {
+                                if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
+                                    pic.bytes = Some(std::sync::Arc::clone(&bytes));
+                                }
+                            }
+                            for session in self.kept.values_mut() {
+                                for turn in &mut session.turns {
+                                    if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
+                                        pic.bytes = Some(std::sync::Arc::clone(&bytes));
+                                    }
+                                }
+                            }
+                        }
+                        if self
+                            .pending_search
+                            .as_ref()
+                            .is_some_and(|p| p.image_id == id)
+                            && let Some(mut pending) = self.pending_search.take()
+                            && pending.session == self.session
+                        {
+                            if let Some(pic) = pending.asked.image.as_mut() {
+                                pic.bytes = Some(bytes);
+                            }
+                            return self.run_search_job(
+                                pending.session,
+                                pending.target,
+                                pending.asked,
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        if self.asked.image.as_ref().is_some_and(|p| p.id == id) {
+                            self.query_image_error = Some((id, err.clone()));
+                        }
+                        if self
+                            .pending_search
+                            .as_ref()
+                            .is_some_and(|p| p.image_id == id)
+                            && let Some(pending) = self.pending_search.take()
+                            && pending.session == self.session
+                        {
+                            self.fail_pending_search(pending.session, err);
                         }
                     }
                 }
@@ -1326,6 +1440,8 @@ impl App {
                     self.turns.push(Turn::of(&asked, TurnOutcome::NoIndex));
                     self.asked.query.clear();
                     self.asked.image = None;
+                    self.loading_query_image = None;
+                    self.query_image_error = None;
                     self.status = Status::Idle;
                     return to_top;
                 }
@@ -1342,23 +1458,54 @@ impl App {
                 }
                 self.turns.push(turn);
                 self.follow = top;
-                let engines = self.engines.clone();
-                let device = self.settings.device.clone();
                 let session = self.session;
                 self.searching = true;
                 self.searches.insert(session, (target.clone(), Vec::new()));
-                return Task::batch([
-                    to_top,
-                    job(
-                        move || match target.is_dir() {
-                            true => {
-                                work::search_directory(&engines, &target, &asked, device.as_deref())
-                            }
-                            false => work::search_file(&target, &asked),
-                        },
-                        move |found| Message::Found(session, found),
-                    ),
-                ]);
+                // When searching by picture whose single read has not
+                // finished yet, defer dispatching the search worker
+                // until QueryImageLoaded delivers the exact bytes (or
+                // fails cleanly), so the thumbnail and worker never
+                // read different versions of the same file.
+                if let Some(pic) = &asked.image
+                    && pic.bytes.is_none()
+                {
+                    if self.loading_query_image == Some(pic.id) {
+                        self.pending_search = Some(PendingSearch {
+                            session,
+                            image_id: pic.id,
+                            target,
+                            asked,
+                        });
+                        return to_top;
+                    }
+                    if let Some((err_id, err)) = &self.query_image_error
+                        && *err_id == pic.id
+                    {
+                        self.fail_pending_search(session, err.clone());
+                        return to_top;
+                    }
+                    // Re-running an earlier image turn whose initial
+                    // load had failed: reload under a fresh id so the
+                    // pending search never waits on a finished load.
+                    let path = pic.path.clone();
+                    let load = self.attach_search_image(path);
+                    let Some(new_pic) = self.asked.image.clone() else {
+                        return to_top;
+                    };
+                    let mut asked = asked;
+                    asked.image = Some(new_pic.clone());
+                    if let Some(last) = self.turns.last_mut() {
+                        last.image = Some(new_pic.clone());
+                    }
+                    self.pending_search = Some(PendingSearch {
+                        session,
+                        image_id: new_pic.id,
+                        target,
+                        asked,
+                    });
+                    return Task::batch([to_top, load]);
+                }
+                return Task::batch([to_top, self.run_search_job(session, target, asked)]);
             }
             // of a target that was closed or a session that was
             // cleared since: what it found is not shown. If the index
@@ -1417,6 +1564,8 @@ impl App {
                         self.results = rows;
                         self.asked.query.clear();
                         self.asked.image = None;
+                        self.loading_query_image = None;
+                        self.query_image_error = None;
                     }
                     Err(e) => {
                         if let Some(last) = self.turns.last_mut()

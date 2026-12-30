@@ -238,10 +238,12 @@ the executable of aildb, and holds here. It waits for review.
   clears an attached picture so queries stay mutually exclusive,
   matching `aildb search --image`. Query pictures are versioned by a
   monotonic attachment id (`work::QueryPicture`): each attachment
-  reads its bytes and decodes its thumbnail off the UI thread via
-  `work::load_query_picture` (bounded by `MAX_PICTURE` and resized to
-  `THUMB` = 96px), caching the thumbnail by attachment id and
-  submitting the captured bytes when available so reusing or
+  reads its bytes and decodes its thumbnail once off the UI thread
+  via `work::load_query_picture` (bounded by `MAX_PICTURE` and
+  resized to `THUMB` = 96px), caching the thumbnail by attachment id
+  and deferring submission if a search is started while that read is
+  still in flight (failing cleanly if loading fails) so the thumbnail
+  preview and search worker always share one read and reusing or
   overwriting a filename across turns never mixes previews or query
   bytes, and pruning thumbnails alongside result thumbnails when
   sessions clear or targets close. Rejected:

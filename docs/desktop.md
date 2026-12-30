@@ -145,9 +145,10 @@ are mutually exclusive. The attached picture appears as a removable
 thumbnail chip above the input, and a submitted picture search shows
 its thumbnail and filename inside the prompt bubble. Each attachment
 gets a version of its own: its bytes and small thumbnail are read
-off the UI thread under that id, so overwriting a file at the same
-path and attaching it again keeps each turn's own thumbnail and
-submitted bytes. Re-submitting
+once off the UI thread under that id, and submitting while that
+read is still in flight waits for it (or fails cleanly if the file
+cannot be read as a picture), so overwriting a file at the same
+path never mixes a turn's thumbnail with different search bytes. Re-submitting
 with an empty composer after changing options re-runs the previous
 text or picture query. When the directory has no projector, the
 picture button is disabled with a tooltip pointing to Index and a

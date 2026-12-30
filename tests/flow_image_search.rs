@@ -190,61 +190,151 @@ fn same_path_overwritten_keeps_distinct_thumbnails_and_bytes() {
         ],
     );
 
-    // first attachment: pump photo at photo.png; start loading it
-    // off-thread and submit the search before its load completes
+    // first attachment: pump photo at photo.png; let the loader read
+    // pump bytes off-thread, hold back QueryImageLoaded, overwrite
+    // photo.png with valve bytes, and submit Search before the load
+    // completes
     std::fs::write(&shared, &pump_bytes).unwrap();
     send(&mut app, [Message::PickedSearchImage(Some(shared.clone()))]);
     let pump_id = app.query_image_seq();
     let pump_loaded = work::load_query_picture(&shared);
+    std::fs::write(&shared, &valve_bytes).unwrap();
+
     send(&mut app, [Message::Search]);
+    // submission is deferred until QueryImageLoaded(pump_id) arrives
+    // so the worker never does a second read of the overwritten file
+    assert!(app.search_pending());
+    assert!(app.busy());
+    assert_eq!(app.turns.len(), 1);
+    assert_eq!(app.turns[0].outcome, aildb_desktop::TurnOutcome::Searching);
+
+    // deliver QueryImageLoaded(pump_id): now the worker runs with the
+    // exact pump bytes captured by the single read
+    send(&mut app, [Message::QueryImageLoaded(pump_id, pump_loaded)]);
+    assert!(!app.search_pending());
+    assert_eq!(
+        app.asked.image.as_ref().and_then(|p| p.bytes.as_deref()),
+        Some(pump_bytes.as_slice())
+    );
     let found = work::search_directory(app.engines(), &dir, &app.asked, None);
     let session = app.session;
     send(&mut app, [Message::Found(session, found)]);
-    assert_eq!(app.turns.len(), 1);
+    assert_eq!(app.results[0].title(), "equipment/pump.png");
+    let pump_handle_before = app.query_thumb(pump_id).cloned().unwrap();
+
+    // re-submitting with an empty composer still searches pump bytes,
+    // not the valve bytes currently at photo.png on disk
+    send(&mut app, [Message::Search]);
+    assert!(!app.search_pending());
+    let found = work::search_directory(app.engines(), &dir, &app.asked, None);
+    let session = app.session;
+    send(&mut app, [Message::Found(session, found)]);
+    assert_eq!(app.turns.len(), 2);
     assert_eq!(app.results[0].title(), "equipment/pump.png");
 
-    // overwrite photo.png with the valve photo and attach it again
-    std::fs::write(&shared, &valve_bytes).unwrap();
+    // attach photo.png again (now containing valve bytes), deliver its
+    // load before submitting, and overwrite photo.png back to pump
     send(&mut app, [Message::PickedSearchImage(Some(shared.clone()))]);
     let valve_id = app.query_image_seq();
     assert_ne!(valve_id, pump_id);
-
-    // deliver the newer attachment's load FIRST, then overwrite the
-    // file on disk again before submitting the second search
     let valve_loaded = work::load_query_picture(&shared);
     send(
         &mut app,
         [Message::QueryImageLoaded(valve_id, valve_loaded)],
     );
-    let valve_handle_before = app.query_thumb(valve_id).cloned().unwrap();
     std::fs::write(&shared, &pump_bytes).unwrap();
 
     send(&mut app, [Message::Search]);
+    assert!(!app.search_pending());
     let found = work::search_directory(app.engines(), &dir, &app.asked, None);
     let session = app.session;
     send(&mut app, [Message::Found(session, found)]);
-    assert_eq!(app.turns.len(), 2);
-    // the second search used the valve bytes captured at attach time,
-    // not the pump bytes overwritten onto photo.png afterwards
+    assert_eq!(app.turns.len(), 3);
     assert_eq!(app.results[0].title(), "equipment/valve.png");
 
-    // now deliver the older pump attachment's load in reverse order
-    send(&mut app, [Message::QueryImageLoaded(pump_id, pump_loaded)]);
-
-    // both turns share the path photo.png, yet hold distinct ids,
-    // distinct cached thumbnails, and their own captured bytes
+    // both attachment ids share photo.png, yet hold distinct cached
+    // thumbnails and their own captured bytes
     assert_eq!(app.query_thumbs_held(), 2);
     let pump_thumb = app.query_thumb(pump_id).unwrap();
     let valve_thumb = app.query_thumb(valve_id).unwrap();
-    assert_eq!(valve_thumb, &valve_handle_before);
+    assert_eq!(pump_thumb, &pump_handle_before);
     assert_ne!(pump_thumb, valve_thumb);
 
     let turn0_pic = app.turns[0].image.as_ref().unwrap();
-    let turn1_pic = app.turns[1].image.as_ref().unwrap();
+    let turn2_pic = app.turns[2].image.as_ref().unwrap();
     assert_eq!(turn0_pic.path, shared);
-    assert_eq!(turn1_pic.path, shared);
+    assert_eq!(turn2_pic.path, shared);
     assert_eq!(turn0_pic.id, pump_id);
-    assert_eq!(turn1_pic.id, valve_id);
+    assert_eq!(turn2_pic.id, valve_id);
     assert_eq!(turn0_pic.bytes.as_deref(), Some(pump_bytes.as_slice()));
-    assert_eq!(turn1_pic.bytes.as_deref(), Some(valve_bytes.as_slice()));
+    assert_eq!(turn2_pic.bytes.as_deref(), Some(valve_bytes.as_slice()));
+}
+
+#[test]
+fn failed_query_image_load_fails_pending_and_subsequent_search() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = indexed(top.path(), true);
+
+    let bad = top.path().join("broken.png");
+    std::fs::write(&bad, b"not a valid png").unwrap();
+
+    let mut app = App::new(Some(top.path().join("config/gui.json")));
+    send(
+        &mut app,
+        [Message::Entry(dir.display().to_string()), Message::AddEntry],
+    );
+
+    // 1. Submit while the failing load is in flight: when the load
+    //    error arrives, the pending search fails cleanly instead of
+    //    staying stuck in Working/Searching.
+    send(&mut app, [Message::PickedSearchImage(Some(bad.clone()))]);
+    let id1 = app.query_image_seq();
+    let failed_load = work::load_query_picture(&bad);
+    assert!(failed_load.is_err());
+
+    send(&mut app, [Message::Search]);
+    assert!(app.search_pending());
+    assert!(app.busy());
+
+    send(&mut app, [Message::QueryImageLoaded(id1, failed_load)]);
+    assert!(!app.search_pending());
+    assert!(!app.busy());
+    assert!(matches!(app.status, Status::Failed(_)));
+    assert!(matches!(
+        app.turns.last().unwrap().outcome,
+        aildb_desktop::TurnOutcome::Error(_)
+    ));
+
+    // 2. Submitting again while the same failed attachment is still in
+    //    the composer fails immediately without hanging.
+    send(&mut app, [Message::Search]);
+    assert!(!app.search_pending());
+    assert!(!app.busy());
+    assert!(matches!(app.status, Status::Failed(_)));
+    assert_eq!(app.turns.len(), 2);
+    assert!(matches!(
+        app.turns[1].outcome,
+        aildb_desktop::TurnOutcome::Error(_)
+    ));
+
+    // 3. Clearing the attachment and fixing the file lets a fresh
+    //    attachment succeed normally.
+    let pump_bytes = common::png(180, 140, "centrifugal pump flange angle", |_, _| {
+        [50, 120, 215]
+    });
+    std::fs::write(&bad, &pump_bytes).unwrap();
+    send(&mut app, [Message::ClearSearchImage]);
+    send(&mut app, [Message::PickedSearchImage(Some(bad.clone()))]);
+    let id2 = app.query_image_seq();
+    let ok_load = work::load_query_picture(&bad);
+    send(&mut app, [Message::QueryImageLoaded(id2, ok_load)]);
+    send(
+        &mut app,
+        [Message::Filters("path^=equipment/".into()), Message::Search],
+    );
+    assert!(!app.search_pending());
+    let found = work::search_directory(app.engines(), &dir, &app.asked, None);
+    let session = app.session;
+    send(&mut app, [Message::Found(session, found)]);
+    assert_eq!(app.results[0].title(), "equipment/pump.png");
 }
