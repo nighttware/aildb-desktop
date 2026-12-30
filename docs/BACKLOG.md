@@ -664,3 +664,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   variant but `cuda` (`tools/wxs.sh`,
   `installer/tests/windows_msi.rs`;
   [page](../.agents/knowledge/architecture/installer.md)).
+- [x] The version 0.3.0 released (2026-12-30): the tag `v0.3.0`
+  names the merge `0afe742` of the pull request 23, with the engine
+  at its tag `v0.4.1`, and its release has the five installers and
+  the two payloads of CUDA that the run 52749119862 of the workflow
+  built for that merge, each with its `.sha256`, which were checked
+  against their sums before they were published.

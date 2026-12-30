@@ -860,7 +860,9 @@ follows was chosen on 2026-12-13 and waits for review.
   discover sibling archives. Rejected: a direct wrapper around the ~75 MB `.exe`
   (keeps the large packed-PE heuristic) and a pure-MSI installer
   without `aildb-installer` (loses GPU probing, model selection and
-  MCP setup). Not yet run on Windows. Waits for review.
+  MCP setup). Run on Windows by the workflow alone, on 2026-12-30
+  (run 52749119862): installed quietly, opened again, and taken away.
+  Waits for review.
 - **`tools/wxs.sh` writes the payloads into the source of the MSI, and
   fails without them** (2026-12-30). In the run 52703356404 of
   `release.yml`, the first that built the MSI, what it installed had
