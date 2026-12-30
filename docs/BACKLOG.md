@@ -569,3 +569,42 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   the two payloads of CUDA that the workflow built for that merge,
   each with its `.sha256`, which were checked against their sums
   before they were published.
+- [x] Search an indexed directory by a picture in the window
+  (2026-12-29): pick a PNG or JPEG picture from the Search composer
+  or drop one onto the window, preview it as a removable thumbnail
+  chip, search through the kept-loaded multimodal model in `Engines`
+  via `Texts::query_image`, display the query thumbnail in the feed
+  turn bubble and support empty-composer re-runs after changing
+  options (`docs/desktop.md`, `tests/work_image_search.rs`,
+  `tests/flow_image_search.rs`, `tests/window_image_search.rs`).
+- [x] Embed and set the application icon on Windows for both
+  `aildb-desktop` and `aildb-installer` (2026-12-29): generated
+  multi-resolution `installer/assets/aildb.ico` (16, 32, 48 and
+  256 px) and `installer/assets/aildb.png` from `aildb.svg`, linked
+  the Win32 icon resource per binary via `embed-resource`
+  (`compile_for`) on Windows builds, and configured `iced` window
+  `icon` via `aildb_desktop::window_icon()` for both windows
+  (`docs/desktop.md`, `docs/install.md`, `tests/window_icon.rs`,
+  `installer/tests/wizard.rs`).
+- [x] Package the Windows installer as a per-user MSI with
+  verified external payload archives and staging cleanup (2026-12-29):
+  `installer/build.rs` records expected variant lengths and SHA-256
+  digests from `AILDB_EXTERNAL_PAYLOAD_DIR` so `payload::carried` and
+  `Payload::of` verify `payloads/<variant>.tar.gz` into memory before
+  probing or unpacking (and ignore sibling archives in builds without
+  that variable), `tools/dist.sh` packages `aildb-installer.exe` and
+  its payloads via WiX 5 (`installer/windows/aildb-installer.wxs`,
+  registered as `aildb Setup`) into
+  `aildb-installer-<version>-<machine>-windows.msi` whose
+  `LaunchInstaller` action runs on interactive installs, maintenance
+  re-runs and the incoming package of an interactive major upgrade
+  while excluding removal, old-package upgrade removal and quiet
+  installs, `aildb-installer --uninstall` removes the staging MSI via
+  its recorded `ProductCode`, and `release.yml` exercises quiet
+  install, interactive maintenance retry, and uninstall-then-reinstall
+  with the same MSI (`docs/install.md`, `installer/tests/payload.rs`,
+  `installer/tests/detect_external.rs`, `installer/tests/windows_msi.rs`).
+- [x] Name the engine by the tag `v0.4.1` (2026-12-30): `Cargo.toml`
+  and `installer/Cargo.toml` name `tag = "v0.4.1"` (merge `2b05e97`
+  of pull request 71 of aildb), taking the place of revision
+  `08425f6`.

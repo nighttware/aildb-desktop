@@ -36,6 +36,7 @@ pub enum Icon {
     ChevronRight,
     Terminal,
     Alert,
+    Image,
 }
 
 /// How an icon chooses its stroke color from the active theme.
@@ -395,6 +396,26 @@ impl<Message> canvas::Program<Message> for Glyph {
                 frame.stroke(&Path::circle(pt(12.0, 12.0), 8.5 * scale), stroke);
                 line(&mut frame, 12.0, 8.0, 12.0, 12.8);
                 frame.fill(&Path::circle(pt(12.0, 16.0), 1.1 * scale), color);
+            }
+            Icon::Image => {
+                let rect = Path::rounded_rectangle(
+                    pt(3.5, 4.5),
+                    Size::new(17.0 * scale, 15.0 * scale),
+                    (2.5 * scale).into(),
+                );
+                frame.stroke(&rect, stroke);
+                frame.stroke(&Path::circle(pt(8.5, 9.5), 1.6 * scale), stroke);
+                poly(
+                    &mut frame,
+                    &[
+                        (4.5, 17.5),
+                        (9.5, 12.5),
+                        (13.0, 16.0),
+                        (16.0, 13.0),
+                        (19.5, 17.5),
+                    ],
+                    false,
+                );
             }
         }
 

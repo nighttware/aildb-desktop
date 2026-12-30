@@ -1396,3 +1396,8 @@ fn the_model_of_speech_is_asked_about_and_fetched_beside_the_model() {
     assert!(named["model"]["projector"].is_string());
     assert!(w.model_is_there());
 }
+
+#[test]
+fn the_installer_window_has_an_icon() {
+    assert!(aildb_installer::wizard::window_settings().icon.is_some());
+}

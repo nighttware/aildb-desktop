@@ -151,8 +151,16 @@ whose files are at its top: the executables `aildb-desktop` and
 `aildb`, `LICENSE`, `NOTICE` and `BUILD`. An installer is built with
 its payloads in it: each file `<variant>.tar.gz` of the directory
 that `AILDB_PAYLOAD_DIR` names when it is built, of the variants
-`cpu`, `vulkan` and `metal`. Built without that variable it carries
-none, and a payload is a file named by `--payload`.
+`cpu`, `vulkan` and `metal`. On Windows, where the MSI places those
+archives in `payloads/` beside `aildb-installer.exe` instead of
+embedding them in the PE binary, the build names that directory in
+`AILDB_EXTERNAL_PAYLOAD_DIR`, which records each expected variant's
+byte length and SHA-256 into the executable; builds without
+`AILDB_EXTERNAL_PAYLOAD_DIR` ignore sibling `payloads/` directories,
+and builds with it verify the archive's exact length and SHA-256
+into memory before probing (`--detect`) or unpacking. Built without
+either variable it carries none, and a payload is a file named by
+`--payload`.
 
 A payload is read whole before anything is written. One that has an
 entry that is no file or directory, or a path that leaves the
@@ -827,9 +835,35 @@ without regard to the case of its letters; the value keeps its type
 and what else it has, and the programs that are running are told
 that the environment changed, so that a terminal opened afterwards
 finds the commands. The entry of the installed programs has the
-name, the version, the directory, and the command that takes the
+name, the version, the directory, `DisplayIcon` pointing to
+`aildb-desktop.exe`, and the command that takes the
 installation away, with and without its window, by which the
-settings of Windows remove it.
+settings of Windows remove it. Both `aildb-installer.exe` and
+`aildb-desktop.exe` embed `installer/assets/aildb.ico` (16, 32, 48
+and 256 px) as a Win32 icon resource via `embed-resource`
+(`compile_for` targeting each binary so library linking causes no
+resource collision), and both windows set their runtime icon from
+`installer/assets/aildb.png`. The release artifact for Windows is
+a per-user MSI (`aildb-installer-<version>-<machine>-windows.msi`,
+built with WiX 5 from `installer/windows/aildb-installer.wxs`,
+registered as `aildb Setup`) that unpacks `aildb-installer.exe`
+without embedded payloads and places the carried `cpu.tar.gz` and
+`vulkan.tar.gz` archives in `%LOCALAPPDATA%\aildb-setup\payloads\`,
+launching the installer window on interactive installs,
+maintenance re-runs and the incoming package of an interactive
+major upgrade (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND
+UILevel > 2`) while staying silent under `msiexec /i ... /qn` and
+never launching during removal (`REMOVE`) or while a major upgrade
+is removing the older package (`UPGRADINGPRODUCTCODE`). Cancelling
+the wizard at Welcome leaves `aildb Setup` visible in Installed Apps
+(for Repair or Uninstall) and lets double-clicking the same MSI
+reopen setup.
+The MSI records its `ProductCode` and staging directory under
+`HKEY_CURRENT_USER\Software\aildb\Setup`; when `aildb` is removed
+through `aildb-installer --uninstall`, the uninstaller validates that
+GUID and runs `msiexec /x <ProductCode> /qn` so the staging MSI
+registration and `%LOCALAPPDATA%\aildb-setup` payloads are removed
+together with the application.
 
 The removal takes the directory out of `Path` and removes the key.
 Windows removes no program while it runs, and the one that removes
@@ -1391,12 +1425,15 @@ is compiled once for the two and they are of one `Cargo.lock`, and
 packed with `LICENSE`, `NOTICE` and `BUILD`, which says the versions,
 the revisions, how it was built and with which features. Then the installer is built with
 `AILDB_PAYLOAD_DIR` naming those archives, which `installer/build.rs`
-puts into it.
+puts into it (or on Windows with `AILDB_EXTERNAL_PAYLOAD_DIR`, which
+records their lengths and SHA-256 digests so the MSI can ship them
+beside `aildb-installer.exe` and verify them before probing or
+unpacking).
 
 | System | `VARIANTS` unless named | The installer |
 |---|---|---|
 | Linux | `cpu vulkan` | `aildb-installer-<version>-<machine>-linux.tar.gz`: the executable, `LICENSE`, `NOTICE` |
-| Windows | `cpu vulkan` | `aildb-installer-<version>-<machine>-windows.exe` |
+| Windows | `cpu vulkan` | `aildb-installer-<version>-<machine>-windows.msi` |
 | macOS, a processor of Apple | `metal` | `aildb-installer-<version>-aarch64-macos.dmg`: `Install aildb.app` |
 | macOS, a processor of Intel | `cpu` | `aildb-installer-<version>-x86_64-macos.dmg` |
 

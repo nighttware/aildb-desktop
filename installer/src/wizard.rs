@@ -842,6 +842,22 @@ impl Wizard {
     }
 }
 
+/// The settings of the installer window: its size, its icon, and on
+/// Linux its application ID.
+pub fn window_settings() -> iced::window::Settings {
+    iced::window::Settings {
+        size: iced::Size::new(900.0, 720.0),
+        icon: aildb_desktop::window_icon(),
+        // the name of the entry that `system::shown` writes
+        #[cfg(target_os = "linux")]
+        platform_specific: iced::window::settings::PlatformSpecific {
+            application_id: crate::system::INSTALLER_ID.to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// The window opened; it returns when the window is closed.
 pub fn run(setup: Setup, remove: bool) -> Result<()> {
     iced::application(
@@ -851,16 +867,7 @@ pub fn run(setup: Setup, remove: bool) -> Result<()> {
     )
     .title("Install aildb")
     .theme(Wizard::theme)
-    .window(iced::window::Settings {
-        size: iced::Size::new(900.0, 720.0),
-        // the name of the entry that `system::shown` writes
-        #[cfg(target_os = "linux")]
-        platform_specific: iced::window::settings::PlatformSpecific {
-            application_id: crate::system::INSTALLER_ID.to_string(),
-            ..Default::default()
-        },
-        ..Default::default()
-    })
+    .window(window_settings())
     .run()
     .map_err(|e| {
         Error::io(

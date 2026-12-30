@@ -12,10 +12,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value as Json;
+use sha2::{Digest, Sha256};
 
 /// The variants an installer can carry; the others are fetched.
 const CARRIED: [&str; 3] = ["cpu", "vulkan", "metal"];
@@ -30,10 +32,20 @@ fn main() {
         .expect("the directory of the build is written");
     std::fs::write(out.join("THIRD-PARTY"), third_party())
         .expect("the directory of the build is written");
+
+    #[cfg(target_os = "windows")]
+    {
+        println!("cargo:rerun-if-changed=assets/aildb.rc");
+        println!("cargo:rerun-if-changed=assets/aildb.ico");
+        embed_resource::compile_for("assets/aildb.rc", ["aildb-installer"], embed_resource::NONE)
+            .manifest_required()
+            .expect("Windows icon resource is compiled");
+    }
 }
 
 fn carried() -> String {
     println!("cargo:rerun-if-env-changed=AILDB_PAYLOAD_DIR");
+    println!("cargo:rerun-if-env-changed=AILDB_EXTERNAL_PAYLOAD_DIR");
     // what `payload::cuda` and `licences::cuda` are compiled with
     for name in [
         "AILDB_CUDA_URL",
@@ -43,6 +55,7 @@ fn carried() -> String {
     ] {
         println!("cargo:rerun-if-env-changed={name}");
     }
+    let mut embedded = Vec::new();
     let mut source = String::from("pub static CARRIED: &[(&str, &[u8])] = &[\n");
     if let Some(dir) = std::env::var_os("AILDB_PAYLOAD_DIR").filter(|d| !d.is_empty()) {
         let dir = PathBuf::from(dir);
@@ -53,6 +66,26 @@ fn carried() -> String {
                 // a path is written as a string of Rust, with its
                 // quotes and its backslashes escaped
                 let _ = writeln!(source, "    ({variant:?}, include_bytes!({file:?})),");
+                embedded.push(variant);
+            }
+        }
+    }
+    source.push_str("];\n");
+    source.push_str("pub static EXTERNAL: &[External<'static>] = &[\n");
+    if let Some(dir) = std::env::var_os("AILDB_EXTERNAL_PAYLOAD_DIR").filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        for variant in CARRIED {
+            if embedded.contains(&variant) {
+                continue;
+            }
+            let file = dir.join(format!("{variant}.tar.gz"));
+            println!("cargo:rerun-if-changed={}", file.display());
+            if file.is_file() {
+                let (sha256, bytes) = digest_file(&file).expect("external payload is read");
+                let _ = writeln!(
+                    source,
+                    "    External {{ variant: {variant:?}, sha256: {sha256:?}, bytes: {bytes}_u64 }},"
+                );
             }
         }
     }
@@ -73,6 +106,27 @@ fn carried() -> String {
         None => source.push_str("pub static CUDA_LICENCE: Option<&str> = None;\n"),
     }
     source
+}
+
+/// The lowercase SHA-256 hex digest and byte length of `path`.
+fn digest_file(path: &Path) -> std::io::Result<(String, u64)> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut total = 0u64;
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total += n as u64;
+    }
+    let mut hex = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok((hex, total))
 }
 
 /// The licence files at the top of the sources of a crate, by their

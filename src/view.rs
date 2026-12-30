@@ -1447,6 +1447,12 @@ impl App {
     fn view_composer(&self) -> El<'_> {
         let directory = self.target().is_some_and(|t| t.is_dir());
         let placeholder = match self.target() {
+            Some(t) if t.is_dir() && self.asked.image.is_some() => {
+                "Press Enter or Search to match this picture, or type words instead..."
+            }
+            Some(t) if t.is_dir() && self.directory_images => {
+                "Ask in words, or pick or drop a picture..."
+            }
             Some(t) if t.is_dir() => "Ask in words...",
             Some(_) => "Enter vector values, separated by commas...",
             None => "Paste a folder or index path, or open one below...",
@@ -1509,7 +1515,7 @@ impl App {
         )
         .id(Id::new("send-query"));
 
-        let toolbar = row![
+        let mut toolbar = row![
             icon_btn(
                 Icon::FolderPlus,
                 15.0,
@@ -1528,21 +1534,82 @@ impl App {
                 false,
                 Some(Message::PickFile),
             ),
-            options_chip,
-            space().width(Length::Fill),
-            tooltip(
-                send_btn,
-                container(text("Search").size(12))
-                    .padding([5, 9])
-                    .style(theme::tooltip_box),
-                tooltip::Position::Top,
-            )
-            .gap(6),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
 
-        let mut box_col = column![input].spacing(8);
+        if directory {
+            let enabled = self.directory_images && !self.busy();
+            let tip = match self.directory_images {
+                true => "Search by picture (PNG or JPEG)",
+                false => "Add a projector in Index to search by picture",
+            };
+            toolbar = toolbar.push(icon_btn(
+                Icon::Image,
+                15.0,
+                if self.asked.image.is_some() {
+                    Tone::Accent
+                } else if enabled {
+                    Tone::Secondary
+                } else {
+                    Tone::Muted
+                },
+                tip,
+                "composer-pick-image",
+                self.asked.image.is_some(),
+                enabled.then_some(Message::PickSearchImage),
+            ));
+        }
+
+        toolbar = toolbar
+            .push(options_chip)
+            .push(space().width(Length::Fill))
+            .push(
+                tooltip(
+                    send_btn,
+                    container(text("Search").size(12))
+                        .padding([5, 9])
+                        .style(theme::tooltip_box),
+                    tooltip::Position::Top,
+                )
+                .gap(6),
+            );
+
+        let mut box_col = column![].spacing(8);
+
+        if let Some(pic) = &self.asked.image {
+            let label = pic
+                .path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| pic.path.display().to_string());
+            let preview: El<'_> = match self.query_thumb(pic.id) {
+                Some(h) => image(h.clone())
+                    .width(Length::Fixed(36.0))
+                    .height(Length::Fixed(36.0))
+                    .content_fit(iced::ContentFit::Contain)
+                    .into(),
+                None => icon(Icon::Image, 18.0, Tone::Accent),
+            };
+            let clear_btn = container(
+                button(icon(Icon::Close, 12.0, Tone::Secondary))
+                    .padding(4)
+                    .style(theme::ghost_button(false))
+                    .on_press(Message::ClearSearchImage),
+            )
+            .id(Id::new("clear-search-image"));
+            let chip = container(
+                row![preview, text(label).size(13), clear_btn]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+            )
+            .padding([5, 10])
+            .style(theme::pill);
+            box_col = box_col.push(chip);
+        }
+
+        box_col = box_col.push(input);
 
         if self.options_open {
             let mut opts = row![
@@ -1609,7 +1676,30 @@ impl App {
 
     fn view_turn<'a>(&'a self, turn_idx: usize, turn: &'a Turn) -> El<'a> {
         // User prompt bubble (right-aligned)
-        let mut user_col = column![text(turn.query.as_str()).size(15)].spacing(6);
+        let prompt: El<'a> = match &turn.image {
+            Some(pic) => {
+                let label = pic
+                    .path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| pic.path.display().to_string());
+                let preview: El<'a> = match self.query_thumb(pic.id) {
+                    Some(h) => image(h.clone())
+                        .width(Length::Fixed(56.0))
+                        .height(Length::Fixed(56.0))
+                        .content_fit(iced::ContentFit::Contain)
+                        .into(),
+                    None => icon(Icon::Image, 20.0, Tone::Accent),
+                };
+                row![preview, text(label).size(14)]
+                    .spacing(10)
+                    .align_y(Alignment::Center)
+                    .into()
+            }
+            None => text(turn.query.as_str()).size(15).into(),
+        };
+        let mut user_col = column![prompt].spacing(6);
         if !turn.set.is_empty() {
             let mut chips = row![].spacing(6);
             for (_, shown) in &turn.set {

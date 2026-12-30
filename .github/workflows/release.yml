@@ -86,6 +86,10 @@ jobs:
       - run: |
           if [ "$RUNNER_OS" = Windows ]; then
             command -v ninja > /dev/null || choco install ninja -y --no-progress
+            if ! command -v wix > /dev/null; then
+              dotnet tool install --global wix --version 5.0.2
+              export PATH="$HOME/.dotnet/tools:$PATH"
+            fi
             export TARGET=C:/t CMAKE_GENERATOR=Ninja
             # the linker of that compiler, and not the link of the
             # shell, which has the same name and is found before it
@@ -113,7 +117,20 @@ jobs:
               installer=$(ls "$RUNNER_TEMP"/i/*/aildb-installer)
               files=$HOME/.local/share/aildb ;;
             Windows)
-              installer=$(ls build/dist/aildb-installer-*.exe)
+              msi=$(ls build/dist/aildb-installer-*.msi)
+              # 1. Quiet install stays silent (LaunchInstaller skipped);
+              #    use grep -F >/dev/null without -q so the whole stream
+              #    is consumed and tr never exits with SIGPIPE under pipefail
+              MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-install.log")"
+              tr -d '\0' < "$RUNNER_TEMP/msi-install.log" | grep -F "Skipping action: LaunchInstaller" >/dev/null
+              # 2. Simulate cancel at Welcome then retry with the same MSI:
+              #    basic UI (UILevel=3 > 2) on an already-installed MSI runs
+              #    LaunchInstaller again instead of skipping on Installed
+              MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qb /l*v "$(cygpath -w "$RUNNER_TEMP/msi-retry.log")"
+              sleep 1
+              taskkill //IM aildb-installer.exe //F >/dev/null 2>&1 || true
+              tr -d '\0' < "$RUNNER_TEMP/msi-retry.log" | grep -F "Doing action: LaunchInstaller" >/dev/null
+              installer="$LOCALAPPDATA/aildb-setup/aildb-installer.exe"
               files=$LOCALAPPDATA/Programs/aildb ;;
             macOS)
               hdiutil attach build/dist/aildb-installer-*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
@@ -125,6 +142,13 @@ jobs:
           printf '%s\n' '{"name":"east","vector":[1,0,0]}' \
             '{"name":"north","vector":[0,1,0]}' '{"name":"up","vector":[0,0,1]}' > "$RUNNER_TEMP/records.jsonl"
           for variant in ${{ matrix.variants }}; do
+            # On Windows, the previous iteration's uninstall removed the
+            # staging MSI too; reinstall with the same MSI to exercise
+            # uninstall-then-reinstall end-to-end
+            if [ "$RUNNER_OS" = Windows ] && [ ! -e "$installer" ]; then
+              MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-reinstall-$variant.log")"
+              tr -d '\0' < "$RUNNER_TEMP/msi-reinstall-$variant.log" | grep -F "Skipping action: LaunchInstaller" >/dev/null
+            fi
             # the payload of CUDA is fetched from a release, which
             # there is none of yet: it is given as the file it is
             payload=
@@ -143,8 +167,13 @@ jobs:
               grep -q '"score":0.970495,"name":"north"' got
             fi
             "$files/aildb-installer" --uninstall --silent
-            # on Windows the directory goes once the uninstaller ends
-            [ "$RUNNER_OS" = Windows ] || [ ! -e "$files" ]
+            # on Windows the directory goes once the uninstaller ends,
+            # and the uninstaller also removes the staging MSI package
+            if [ "$RUNNER_OS" = Windows ]; then
+              [ ! -e "$LOCALAPPDATA/aildb-setup" ]
+            else
+              [ ! -e "$files" ]
+            fi
           done
       - uses: actions/upload-artifact@v4
         with:

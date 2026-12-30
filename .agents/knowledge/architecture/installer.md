@@ -1,6 +1,6 @@
 ---
 title: The installer
-last-verified: 2026-12-19
+last-verified: 2026-12-29
 sources: docs/install.md, installer/, tools/dist.sh, Containerfile, .github/workflows/release.yml
 status: current
 ---
@@ -817,3 +817,35 @@ follows was chosen on 2026-12-13 and waits for review.
   window of 780 points, and one of 975 by 780, were tried first and
   still had the bar. What it asks of a machine is said without
   figures. Waits for review.
+- **Per-user Windows MSI with external payload archives**
+  (2026-12-29). Distributing a standalone ~75 MB `.exe` carrying
+  embedded `.tar.gz` payloads triggers browser download warnings
+  and antivirus packer heuristics on Windows. On Windows,
+  `tools/dist.sh` builds `aildb-installer.exe` with
+  `AILDB_PAYLOAD_DIR=` empty and `AILDB_EXTERNAL_PAYLOAD_DIR` naming
+  the built archives so `installer/build.rs` records each expected
+  variant's byte length and SHA-256 in `EXTERNAL`, then packages
+  `aildb-installer.exe` beside `payloads/<variant>.tar.gz` inside a
+  per-user WiX 5 MSI (`installer/windows/aildb-installer.wxs`,
+  registered as `aildb Setup` with `ARPNOMODIFY=1`) installing to
+  `%LOCALAPPDATA%\aildb-setup` and launching `aildb-installer.exe`
+  on interactive installs, maintenance re-runs and the incoming
+  package of an interactive major upgrade (`(NOT REMOVE) AND
+  (NOT UPGRADINGPRODUCTCODE) AND UILevel > 2`), while skipping
+  quiet installs (`/qn`), uninstallations (`REMOVE`) and removal of
+  the previous package during a major upgrade (`UPGRADINGPRODUCTCODE`).
+  Cancelling at Welcome leaves `aildb Setup` visible in Installed
+  Apps (Repair reopens setup, Uninstall removes staging files) and
+  double-clicking the same MSI reopens the wizard. The MSI writes
+  `ProductCode` and `SetupDir` to `HKCU\Software\aildb\Setup`, and
+  `aildb-installer --uninstall` validates the GUID and invokes
+  `msiexec /x <ProductCode> /qn` so uninstalling `aildb` also
+  removes the staging MSI registration and payloads.
+  `payload::carried` and `Payload::of` inspect `payloads/` only for
+  variants recorded in `EXTERNAL`, reading and verifying exact
+  length and SHA-256 into `Payload::Bytes` before probing or
+  unpacking; builds without `AILDB_EXTERNAL_PAYLOAD_DIR` never
+  discover sibling archives. Rejected: a direct wrapper around the ~75 MB `.exe`
+  (keeps the large packed-PE heuristic) and a pure-MSI installer
+  without `aildb-installer` (loses GPU probing, model selection and
+  MCP setup). Not yet run on Windows. Waits for review.

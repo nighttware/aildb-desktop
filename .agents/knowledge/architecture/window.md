@@ -1,7 +1,7 @@
 ---
 title: The window
-last-verified: 2026-12-18
-sources: docs/desktop.md, src/, tests/flow.rs, tests/window.rs, tests/evidence.rs, tests/work.rs
+last-verified: 2026-12-29
+sources: docs/desktop.md, src/, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
 status: current
 ---
 
@@ -229,3 +229,37 @@ the executable of aildb, and holds here. It waits for review.
   (2026-12-19): the tracks that were not read whole were read by
   the search of a directory alone, and an index opened as a file
   said none. `rows` reads them for both, of the root it searched.
+- **Searching a directory by a picture in the Search view**
+  (2026-12-29). The composer gains an `Icon::Image` picker button
+  (enabled only when `work::directory_images` reports a projector on
+  the active directory) and `App::subscription` listens for
+  `window::Event::FileDropped` for PNG and JPEG files while on
+  `Tab::Search`. Attaching a picture clears typed words and typing
+  clears an attached picture so queries stay mutually exclusive,
+  matching `aildb search --image`. Query pictures are versioned by a
+  monotonic attachment id (`work::QueryPicture`): each attachment
+  reads its bytes and decodes its thumbnail once off the UI thread
+  via `work::load_query_picture` (bounded by `MAX_PICTURE` and
+  resized to `THUMB` = 96px), caching the thumbnail by attachment id
+  and deferring submission if a search is started while that read is
+  still in flight (failing cleanly if loading fails) so the thumbnail
+  preview and search worker always share one read and reusing or
+  overwriting a filename across turns never mixes previews or query
+  bytes, and pruning thumbnails alongside result thumbnails when
+  sessions clear or targets close. Rejected:
+  combining text and picture in one query before multimodal prompt
+  scoring is evaluated. Waits for review.
+- **Application and installer icon on Windows** (2026-12-29).
+  Windows reads executable icons from embedded Win32 `RT_GROUP_ICON`
+  resources (for Explorer, Start menu `.lnk` and `DisplayIcon`) and
+  window icons from `iced::window::Settings.icon`. Both `build.rs`
+  and `installer/build.rs` compile `installer/assets/aildb.rc`
+  (referencing multi-resolution `aildb.ico`: 16, 32, 48, 256 px) on
+  Windows via `embed-resource::compile_for` targeted to each binary
+  (`"aildb-desktop"` and `"aildb-installer"`) so linking
+  `aildb-desktop` as a library into `aildb-installer` never creates
+  duplicate resource objects. At runtime, `aildb_desktop::window_icon()`
+  decodes `installer/assets/aildb.png` (64 px) for both windows.
+  Rejected: `winresource::compile()`, whose `rustc-link-lib` can
+  propagate across workspace library dependencies and collide.
+  Waits for review.

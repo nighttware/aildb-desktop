@@ -821,11 +821,43 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
     })
 }
 
+/// A picture attached to a search, with a version number unique to
+/// this attachment so overwriting the file on disk never mixes the
+/// thumbnail or bytes of one attachment with another.
+#[derive(Clone, Debug)]
+pub struct QueryPicture {
+    pub id: u64,
+    pub path: PathBuf,
+    /// The bytes read when this attachment was loaded, if ready;
+    /// once present, `search_directory` embeds these exact bytes
+    /// rather than re-reading `path`.
+    pub bytes: Option<Arc<[u8]>>,
+}
+
+impl QueryPicture {
+    pub fn new(id: u64, path: PathBuf) -> Self {
+        Self {
+            id,
+            path,
+            bytes: None,
+        }
+    }
+}
+
+impl PartialEq for QueryPicture {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.path == other.path
+    }
+}
+
 /// What a search is asked for, as the window has it in its inputs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Asked {
     /// Words for a directory, numbers with commas for a file.
     pub query: String,
+    /// A picture of PNG or of JPEG to search by, for an indexed
+    /// directory whose model embeds pictures.
+    pub image: Option<QueryPicture>,
     pub limit: String,
     /// Filters with spaces between them.
     pub filters: String,
@@ -869,10 +901,12 @@ impl Asked {
         set
     }
 
-    /// Every option as it is when nothing was asked; the words stay.
+    /// Every option as it is when nothing was asked; the words and any
+    /// attached picture stay.
     pub fn clear(&mut self) {
         *self = Asked {
             query: std::mem::take(&mut self.query),
+            image: self.image.take(),
             ..Asked::default()
         };
     }
@@ -1175,6 +1209,35 @@ pub fn indexed(dir: &Path) -> bool {
     index::index_path(dir).is_file()
 }
 
+/// Whether the index of `dir` was built with a model that embeds
+/// pictures (has a projector).
+pub fn directory_images(dir: &Path) -> bool {
+    let path = index::index_path(dir);
+    let Ok(index) = Index::open(&path) else {
+        return false;
+    };
+    let Some(raw) = index.root().sections.get(index::state::CONFIG) else {
+        return false;
+    };
+    index::state::Config::decode(raw).is_ok_and(|c| c.images())
+}
+
+/// Read a query picture once (up to `MAX_PICTURE` bytes) and decode
+/// its 96-pixel thumbnail off the UI thread, returning both the exact
+/// bytes to embed and the thumbnail so overwriting the file on disk
+/// later cannot mix previews with query vectors.
+pub fn load_query_picture(path: &Path) -> Result<(Arc<[u8]>, Pixels), String> {
+    let bytes = index::read_picture(path).map_err(said)?;
+    let thumb = pixels(&bytes, THUMB)?;
+    Ok((Arc::from(bytes), thumb))
+}
+
+/// A query picture made small for the composer and the turn bubble,
+/// read up to `MAX_PICTURE` bytes so oversized files are refused.
+pub fn query_picture(path: &Path) -> Result<Pixels, String> {
+    load_query_picture(path).map(|(_, thumb)| thumb)
+}
+
 /// The options of the engine for a device that was chosen, or for
 /// the one llama.cpp chooses.
 fn engine_on(device: Option<&str>) -> embed::Options {
@@ -1184,22 +1247,44 @@ fn engine_on(device: Option<&str>) -> embed::Options {
     }
 }
 
-/// A search of an indexed directory for words, with the engine on
-/// `device`, or on the one llama.cpp chooses. The index is refreshed
-/// first unless `asked.stale`; the model stays loaded in `engines`.
-/// A refresh that finds another program writing the index is left
-/// out, and what is found says so: it is of the index as that program
-/// published it last.
+/// A search of an indexed directory for words or for a picture, with
+/// the engine on `device`, or on the one llama.cpp chooses. The index
+/// is refreshed first unless `asked.stale`; the model stays loaded in
+/// `engines`. A refresh that finds another program writing the index
+/// is left out, and what is found says so: it is of the index as that
+/// program published it last.
 pub fn search_directory(
     engines: &Engines,
     dir: &Path,
     asked: &Asked,
     device: Option<&str>,
 ) -> Result<Found, String> {
+    search_directory_with(engines, dir, asked, device, || {})
+}
+
+/// Like `search_directory`, calling `after_embed` between computing
+/// the query vector and opening the verified index for scoring: for
+/// tests of a concurrent rebuild with another model.
+pub fn search_directory_with(
+    engines: &Engines,
+    dir: &Path,
+    asked: &Asked,
+    device: Option<&str>,
+    after_embed: impl FnOnce(),
+) -> Result<Found, String> {
     let run = || -> Result<Found, Error> {
-        if asked.query.trim().is_empty() {
-            return Err(Error::Usage("a search needs words".into()));
-        }
+        let picture: Option<Arc<[u8]>> = match &asked.image {
+            Some(pic) => match &pic.bytes {
+                Some(bytes) => Some(Arc::clone(bytes)),
+                None => Some(Arc::from(index::read_picture(&pic.path)?)),
+            },
+            None => {
+                if asked.query.trim().is_empty() {
+                    return Err(Error::Usage("a search needs words or a picture".into()));
+                }
+                None
+            }
+        };
         let options = engine_on(device);
         let mut held = engines
             .0
@@ -1241,10 +1326,23 @@ pub fn search_directory(
                 Err(e) => return Err(e),
             }
         };
-        let vector = texts.query(&asked.query)?;
+        let vector = match (&asked.image, &picture) {
+            (Some(pic), Some(bytes)) => texts.query_image(bytes).map_err(|e| match e {
+                Error::Image(why) => Error::Image(format!("{}: {why}", pic.path.display())),
+                other => other,
+            })?,
+            _ => texts.query(&asked.query)?,
+        };
+        after_embed();
+        // Verify that the opened root still matches the configuration
+        // that embedded the query (including text prefixes for word
+        // queries, and model/projector/image_tokens for image queries).
+        let index = match asked.image.is_some() {
+            true => texts.open_matching_image(dir)?,
+            false => texts.open_matching(dir)?,
+        };
         let model = texts.config.model.clone();
         drop(held);
-        let index = Index::open(&index::index_path(dir))?;
         let partial = index::partial(&index.root().sections)?
             .into_iter()
             .map(|p| (p.path, p.pages))

@@ -18,6 +18,45 @@ fn main() {
     println!("cargo:rerun-if-env-changed=AILDB_DESKTOP_REVISION");
     println!("cargo:rerun-if-changed=Cargo.lock");
     // a commit moves the head, or the branch that the head names
+    watch_git_head(dir);
+
+    println!("cargo:rerun-if-changed=REVISION");
+    let given = std::env::var("AILDB_DESKTOP_REVISION")
+        .ok()
+        .or_else(|| std::fs::read_to_string(dir.join("REVISION")).ok())
+        .filter(|r| !r.trim().is_empty());
+    let revision = short(&given.or_else(|| git_head(dir)).unwrap_or_default());
+    println!("cargo:rustc-env=AILDB_DESKTOP_REVISION={revision}");
+
+    let lock = std::fs::read_to_string(dir.join("Cargo.lock")).unwrap_or_default();
+    let engine_rev = engine(&lock);
+    let engine_rev = if !engine_rev.is_empty() {
+        engine_rev
+    } else {
+        let sibling = dir.join("../aildb");
+        watch_git_head(&sibling);
+        git_head(&sibling).unwrap_or_default()
+    };
+    println!(
+        "cargo:rustc-env=AILDB_ENGINE_REVISION={}",
+        short(&engine_rev)
+    );
+
+    #[cfg(target_os = "windows")]
+    {
+        println!("cargo:rerun-if-changed=installer/assets/aildb.rc");
+        println!("cargo:rerun-if-changed=installer/assets/aildb.ico");
+        embed_resource::compile_for(
+            "installer/assets/aildb.rc",
+            ["aildb-desktop"],
+            embed_resource::NONE,
+        )
+        .manifest_required()
+        .expect("Windows icon resource is compiled");
+    }
+}
+
+fn watch_git_head(dir: &Path) {
     let head = dir.join(".git/HEAD");
     if head.is_file() {
         println!("cargo:rerun-if-changed={}", head.display());
@@ -30,30 +69,17 @@ fn main() {
             );
         }
     }
+}
 
-    println!("cargo:rerun-if-changed=REVISION");
-    let given = std::env::var("AILDB_DESKTOP_REVISION")
-        .ok()
-        .or_else(|| std::fs::read_to_string(dir.join("REVISION")).ok())
-        .filter(|r| !r.trim().is_empty());
-    let of_git = || {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .ok()?;
-        let text = String::from_utf8(out.stdout).ok()?;
-        (out.status.success() && !text.trim().is_empty()).then(|| text.trim().to_string())
-    };
-    let revision = short(&given.or_else(of_git).unwrap_or_default());
-    println!("cargo:rustc-env=AILDB_DESKTOP_REVISION={revision}");
-
-    let lock = std::fs::read_to_string(dir.join("Cargo.lock")).unwrap_or_default();
-    println!(
-        "cargo:rustc-env=AILDB_ENGINE_REVISION={}",
-        short(&engine(&lock))
-    );
+fn git_head(dir: &Path) -> Option<String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    (out.status.success() && !text.trim().is_empty()).then(|| text.trim().to_string())
 }
 
 /// The first twelve characters of a revision, or `unknown` for one

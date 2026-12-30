@@ -8,9 +8,19 @@ use std::path::{Path, PathBuf};
 
 use aildb::error::Error;
 use aildb_installer::manifest::{Entry, Manifest};
-use aildb_installer::payload::{self, Payload};
+use aildb_installer::payload::{self, External, Payload};
 use common::{Part, archive, file, program};
+use sha2::{Digest, Sha256};
 use tar::EntryType;
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
 
 fn kept(dir: &Path, bytes: &[u8]) -> Payload {
     let path = dir.join("payload.tar.gz");
@@ -126,12 +136,116 @@ fn an_archive_that_is_no_payload() {
     }
 }
 
-/// An executable that is built without `AILDB_PAYLOAD_DIR` carries no
-/// payload.
+/// An executable that is built without `AILDB_PAYLOAD_DIR` or
+/// `AILDB_EXTERNAL_PAYLOAD_DIR` carries no payload.
 #[test]
 fn a_build_without_payloads() {
     assert!(payload::carried().is_empty());
-    assert!(Payload::of("cpu").is_none());
+    assert!(Payload::of("cpu").unwrap().is_none());
+}
+
+/// External payloads in a `payloads/` directory beside the
+/// executable are discovered only when listed with their build-time
+/// digests and lengths, verified into memory before unpacking, and
+/// rejected when unlisted or modified.
+#[test]
+fn payloads_beside_the_executable() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = top.path().join("payloads");
+    std::fs::create_dir_all(&dir).unwrap();
+    let cpu = archive(&[file("BUILD", b"cpu\n")]);
+    let vulkan = archive(&[file("BUILD", b"vulkan\n")]);
+    std::fs::write(dir.join("vulkan.tar.gz"), &vulkan).unwrap();
+    std::fs::write(dir.join("cpu.tar.gz"), &cpu).unwrap();
+    std::fs::write(dir.join("other.tar.gz"), &cpu).unwrap();
+
+    // a build without external records ignores sibling payloads
+    assert!(payload::carried_in(Some(&dir), &[]).is_empty());
+    assert!(payload::beside(Some(&dir), &[], "cpu").unwrap().is_none());
+    assert!(
+        payload::beside(Some(&dir), &[], "vulkan")
+            .unwrap()
+            .is_none()
+    );
+
+    // a CPU-only external build ignores an unlisted sibling vulkan archive
+    let cpu_sha = hex_sha256(&cpu);
+    let cpu_only = [External {
+        variant: "cpu",
+        sha256: &cpu_sha,
+        bytes: cpu.len() as u64,
+    }];
+    assert_eq!(payload::carried_in(Some(&dir), &cpu_only), ["cpu"]);
+    assert!(
+        payload::beside(Some(&dir), &cpu_only, "vulkan")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        payload::beside(Some(&dir), &cpu_only, "other")
+            .unwrap()
+            .is_none()
+    );
+
+    // verified bytes stay immutable even if the file on disk changes later
+    let vulkan_sha = hex_sha256(&vulkan);
+    let both = [
+        External {
+            variant: "cpu",
+            sha256: &cpu_sha,
+            bytes: cpu.len() as u64,
+        },
+        External {
+            variant: "vulkan",
+            sha256: &vulkan_sha,
+            bytes: vulkan.len() as u64,
+        },
+    ];
+    assert_eq!(payload::carried_in(Some(&dir), &both), ["cpu", "vulkan"]);
+    let found = payload::beside(Some(&dir), &both, "cpu").unwrap().unwrap();
+    assert!(matches!(found, Payload::Bytes(_)));
+    std::fs::write(dir.join("cpu.tar.gz"), b"overwritten").unwrap();
+    assert_eq!(found.names().unwrap(), [PathBuf::from("BUILD")]);
+
+    // modified content (same length) fails digest verification
+    let mut altered = vulkan.clone();
+    altered[0] ^= 0xff;
+    std::fs::write(dir.join("vulkan.tar.gz"), &altered).unwrap();
+    match payload::beside(Some(&dir), &both, "vulkan") {
+        Err(Error::Invalid(text)) => assert!(text.contains("SHA-256"), "{text}"),
+        other => panic!("{other:?}"),
+    }
+
+    // wrong length (shorter or longer) fails before hashing
+    std::fs::write(dir.join("vulkan.tar.gz"), &vulkan[..vulkan.len() - 1]).unwrap();
+    match payload::beside(Some(&dir), &both, "vulkan") {
+        Err(Error::Invalid(text)) => assert!(text.contains("expected"), "{text}"),
+        other => panic!("{other:?}"),
+    }
+    let mut extended = vulkan.clone();
+    extended.push(0);
+    std::fs::write(dir.join("vulkan.tar.gz"), &extended).unwrap();
+    match payload::beside(Some(&dir), &both, "vulkan") {
+        Err(Error::Invalid(text)) => assert!(text.contains("more than"), "{text}"),
+        other => panic!("{other:?}"),
+    }
+
+    // missing expected archive when payloads/ exists fails
+    std::fs::remove_file(dir.join("vulkan.tar.gz")).unwrap();
+    assert!(matches!(
+        payload::beside(Some(&dir), &both, "vulkan"),
+        Err(Error::Invalid(_))
+    ));
+
+    // absent payloads/ directory (such as the installed uninstaller copy)
+    // offers no external variants
+    let missing_dir = top.path().join("no-payloads");
+    assert!(payload::carried_in(Some(&missing_dir), &both).is_empty());
+    assert!(
+        payload::beside(Some(&missing_dir), &both, "cpu")
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// The files of an installation are written only where the disk has

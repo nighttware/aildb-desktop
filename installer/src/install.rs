@@ -1375,7 +1375,14 @@ pub fn uninstall_knowing(env: &Env, dir: Option<&Path>, offered: &[String]) -> R
     // an installation over it that was ended is settled first
     let (mut manifest, mut left) = Manifest::open(&at)?;
     manifest.offered = offered.to_vec();
+    let owns_uninstall = manifest
+        .entries
+        .iter()
+        .any(|entry| matches!(entry, Entry::Key(_)));
     left.extend(manifest.undo());
+    if owns_uninstall {
+        left.extend(system::cleanup_setup());
+    }
     // a directory that only the file of the lock kept there goes
     // with the lock: of those the manifest lists, the ones the file
     // is in, which are above the directory of the installation
