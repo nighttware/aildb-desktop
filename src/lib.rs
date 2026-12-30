@@ -1799,10 +1799,22 @@ impl App {
 /// of windows. A window without it is shown with no icon.
 pub const APPLICATION_ID: &str = "aildb-desktop";
 
-/// The settings of the window: its size, and on Linux its name.
+/// The icon of the window, decoded from the embedded PNG asset, so
+/// Windows and X11 show it on the title bar, taskbar and switcher.
+pub fn window_icon() -> Option<iced::window::Icon> {
+    const PNG: &[u8] = include_bytes!("../installer/assets/aildb.png");
+    let rgba = image::load_from_memory_with_format(PNG, image::ImageFormat::Png)
+        .ok()?
+        .into_rgba8();
+    let (width, height) = rgba.dimensions();
+    iced::window::icon::from_rgba(rgba.into_raw(), width, height).ok()
+}
+
+/// The settings of the window: its size, its icon, and on Linux its name.
 pub fn window_settings() -> iced::window::Settings {
     iced::window::Settings {
         size: iced::Size::new(1200.0, 780.0),
+        icon: window_icon(),
         #[cfg(target_os = "linux")]
         platform_specific: iced::window::settings::PlatformSpecific {
             application_id: APPLICATION_ID.to_string(),

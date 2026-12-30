@@ -827,9 +827,15 @@ without regard to the case of its letters; the value keeps its type
 and what else it has, and the programs that are running are told
 that the environment changed, so that a terminal opened afterwards
 finds the commands. The entry of the installed programs has the
-name, the version, the directory, and the command that takes the
+name, the version, the directory, `DisplayIcon` pointing to
+`aildb-desktop.exe`, and the command that takes the
 installation away, with and without its window, by which the
-settings of Windows remove it.
+settings of Windows remove it. Both `aildb-installer.exe` and
+`aildb-desktop.exe` embed `installer/assets/aildb.ico` (16, 32, 48
+and 256 px) as a Win32 icon resource via `embed-resource`
+(`compile_for` targeting each binary so library linking causes no
+resource collision), and both windows set their runtime icon from
+`installer/assets/aildb.png`.
 
 The removal takes the directory out of `Path` and removes the key.
 Windows removes no program while it runs, and the one that removes

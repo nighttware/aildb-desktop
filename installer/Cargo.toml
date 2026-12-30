@@ -70,3 +70,7 @@ tempfile = "3.27.0"
 
 [build-dependencies]
 serde_json = "1.0.157"
+
+# embeds the .ico resource into aildb-installer.exe on Windows
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

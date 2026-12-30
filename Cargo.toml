@@ -62,3 +62,7 @@ iced_test = "0.14.0"
 tempfile = "3.27.0"
 # the packages of Word and of Excel that a test writes
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# embeds the .ico resource into aildb-desktop.exe on Windows
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

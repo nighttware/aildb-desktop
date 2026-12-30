@@ -41,6 +41,19 @@ fn main() {
         "cargo:rustc-env=AILDB_ENGINE_REVISION={}",
         short(&engine_rev)
     );
+
+    #[cfg(target_os = "windows")]
+    {
+        println!("cargo:rerun-if-changed=installer/assets/aildb.rc");
+        println!("cargo:rerun-if-changed=installer/assets/aildb.ico");
+        embed_resource::compile_for(
+            "installer/assets/aildb.rc",
+            ["aildb-desktop"],
+            embed_resource::NONE,
+        )
+        .manifest_required()
+        .expect("Windows icon resource is compiled");
+    }
 }
 
 fn watch_git_head(dir: &Path) {

@@ -242,3 +242,17 @@ the executable of aildb, and holds here. It waits for review.
   thumbnails when sessions clear or targets close. Rejected:
   combining text and picture in one query before multimodal prompt
   scoring is evaluated. Waits for review.
+- **Application and installer icon on Windows** (2026-12-29).
+  Windows reads executable icons from embedded Win32 `RT_GROUP_ICON`
+  resources (for Explorer, Start menu `.lnk` and `DisplayIcon`) and
+  window icons from `iced::window::Settings.icon`. Both `build.rs`
+  and `installer/build.rs` compile `installer/assets/aildb.rc`
+  (referencing multi-resolution `aildb.ico`: 16, 32, 48, 256 px) on
+  Windows via `embed-resource::compile_for` targeted to each binary
+  (`"aildb-desktop"` and `"aildb-installer"`) so linking
+  `aildb-desktop` as a library into `aildb-installer` never creates
+  duplicate resource objects. At runtime, `aildb_desktop::window_icon()`
+  decodes `installer/assets/aildb.png` (64 px) for both windows.
+  Rejected: `winresource::compile()`, whose `rustc-link-lib` can
+  propagate across workspace library dependencies and collide.
+  Waits for review.

@@ -30,6 +30,15 @@ fn main() {
         .expect("the directory of the build is written");
     std::fs::write(out.join("THIRD-PARTY"), third_party())
         .expect("the directory of the build is written");
+
+    #[cfg(target_os = "windows")]
+    {
+        println!("cargo:rerun-if-changed=assets/aildb.rc");
+        println!("cargo:rerun-if-changed=assets/aildb.ico");
+        embed_resource::compile_for("assets/aildb.rc", ["aildb-installer"], embed_resource::NONE)
+            .manifest_required()
+            .expect("Windows icon resource is compiled");
+    }
 }
 
 fn carried() -> String {

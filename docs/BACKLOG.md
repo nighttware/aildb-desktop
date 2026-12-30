@@ -577,3 +577,12 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   turn bubble and support empty-composer re-runs after changing
   options (`docs/desktop.md`, `tests/work_image_search.rs`,
   `tests/flow_image_search.rs`, `tests/window_image_search.rs`).
+- [x] Embed and set the application icon on Windows for both
+  `aildb-desktop` and `aildb-installer` (2026-12-29): generated
+  multi-resolution `installer/assets/aildb.ico` (16, 32, 48 and
+  256 px) and `installer/assets/aildb.png` from `aildb.svg`, linked
+  the Win32 icon resource per binary via `embed-resource`
+  (`compile_for`) on Windows builds, and configured `iced` window
+  `icon` via `aildb_desktop::window_icon()` for both windows
+  (`docs/desktop.md`, `docs/install.md`, `tests/window_icon.rs`,
+  `installer/tests/wizard.rs`).

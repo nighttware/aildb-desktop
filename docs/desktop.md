@@ -403,7 +403,11 @@ While a job is running, buttons that start work are disabled.
 
 The executable is a program of the desktop: started from it, it is
 given no console, and started from a console it prints nothing there.
-This was not tried on Windows.
+`build.rs` embeds `installer/assets/aildb.ico` into `aildb-desktop.exe`
+through `embed-resource` (`compile_for("aildb-desktop")`), so Explorer,
+the Start menu shortcut and Installed Apps show the icon, and the
+window itself sets `icon` from `installer/assets/aildb.png` for the
+title bar, taskbar and switcher. This was not tried on Windows.
 
 ## How it is built
 
@@ -498,8 +502,10 @@ Index view of such a directory, with the line of a run that hears.
 `tests/work_image_search.rs` tests searching an indexed directory by
 a picture in `work`, `tests/flow_image_search.rs` tests picking,
 dropping, clearing, searching and re-running a picture query in
-`App`, and `tests/window_image_search.rs` draws the Search composer
-with an attached query picture and a completed picture-search turn.
+`App`, `tests/window_image_search.rs` draws the Search composer
+with an attached query picture and a completed picture-search turn,
+and `tests/window_icon.rs` checks the runtime window icon and the
+multi-resolution `aildb.ico` and `aildb.rc` assets for Windows.
 `tests/media.rs` has the frame of each scene too, of its colour,
 from an index that keeps the bytes of its files and from one that
 does not, and what is said of an index that was moved, of a video
