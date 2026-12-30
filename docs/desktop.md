@@ -410,6 +410,8 @@ While a job is running, buttons that start work are disabled.
 
 The executable is a program of the desktop: started from it, it is
 given no console, and started from a console it prints nothing there.
+The files of the icon are written by `python3 tools/icons.py`, from the
+mark.
 `build.rs` embeds `installer/assets/aildb.ico` into `aildb-desktop.exe`
 through `embed-resource` (`compile_for("aildb-desktop")`), so Explorer,
 the Start menu shortcut and Installed Apps show the icon, and the

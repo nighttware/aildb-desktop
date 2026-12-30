@@ -1129,7 +1129,7 @@ impl App {
             let active = self.settings.tab == tab;
             let tab_icon = match tab {
                 Tab::Search => Icon::Search,
-                Tab::Index => Icon::Layers,
+                Tab::Index => Icon::Index,
                 Tab::Browser => Icon::List,
                 Tab::Build => Icon::Hammer,
                 Tab::Mcp => Icon::Plug,
@@ -1434,7 +1434,7 @@ impl App {
         container(
             button(
                 row![
-                    icon(Icon::Layers, 14.0, Tone::OnAccent),
+                    icon(Icon::Index, 14.0, Tone::OnAccent),
                     text("Open Index").size(13),
                 ]
                 .spacing(7)
@@ -1735,7 +1735,7 @@ impl App {
             TurnOutcome::NoIndex => container(
                 column![
                     row![
-                        icon(Icon::Layers, 16.0, Tone::Accent),
+                        icon(Icon::Index, 16.0, Tone::Accent),
                         text("This directory has no index yet, so nothing of it was searched.")
                             .size(13),
                     ]
@@ -2274,7 +2274,7 @@ impl App {
 
         let mut content = column![
             page_header(
-                Icon::Layers,
+                Icon::Index,
                 "Index Directory",
                 dir.display().to_string(),
                 None

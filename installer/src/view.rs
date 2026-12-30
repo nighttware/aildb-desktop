@@ -548,7 +548,7 @@ impl Wizard {
             column![
                 text("This installer").size(15),
                 line(Icon::Search, "puts the window aildb-desktop and the command aildb on this machine,"),
-                line(Icon::Layers, "in the variant that fits its graphics card,"),
+                line(Icon::Index, "in the variant that fits its graphics card,"),
                 line(Icon::Database, "fetches an embedding model, so that the first index needs nothing more,"),
                 line(Icon::Plug, "and keeps a list of all it writes, by which it is taken away again."),
                 text(format!(
@@ -657,7 +657,7 @@ impl Wizard {
 
     fn view_card(&self) -> El<'_> {
         let mut content = column![heading(
-            Icon::Layers,
+            Icon::Index,
             "Graphics card",
             "aildb computes embeddings on a card only in a variant that was built for it."
         )]
@@ -705,7 +705,7 @@ impl Wizard {
                             .align_y(Alignment::Center),
                         );
                     }
-                    let mark = if chosen { Icon::Check } else { Icon::Layers };
+                    let mark = if chosen { Icon::Check } else { Icon::Index };
                     let tone = if chosen { Tone::Accent } else { Tone::Muted };
                     content = content.push(
                         container(
@@ -1181,7 +1181,7 @@ impl Wizard {
                     .size(13)
                     .style(theme::secondary_text),
                     action(
-                        Icon::Layers,
+                        Icon::Index,
                         "Choose the graphics card",
                         false,
                         Some(Message::ToCard)

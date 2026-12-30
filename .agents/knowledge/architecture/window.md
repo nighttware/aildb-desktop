@@ -287,3 +287,12 @@ the executable of aildb, and holds here. It waits for review.
   in Fira Sans, which `iced_test` alone brings. Rejected: the
   feature `fira-sans` of iced, which has one weight and no mono.
   Waits for review.
+- **The mark is the record that was found** (2026-12-30): a sheet
+  with two records, the nearest of them filled, over a second sheet.
+  It keeps the layers of the mark before it, which was close to the
+  one of another company of databases. At 20 points and less it has
+  the record alone, larger. `src/icons.rs` draws it, and
+  `tools/icons.py` writes the icon of the programs from the same
+  points, which a test looks for. The other icons have square ends
+  and corners, and Index is what goes into a file, no longer a stack.
+  Waits for review.

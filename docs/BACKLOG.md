@@ -613,3 +613,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   is under it, and Fira Sans and Fira Mono are in both executables,
   under a licence that the installer lists
   ([page](../.agents/knowledge/architecture/window.md)).
+- [x] The mark of the record that was found (2026-12-30): in both
+  windows and in `aildb.svg`, `aildb.png` and `aildb.ico`, which
+  `tools/icons.py` writes; a test finds it in the files
+  ([page](../.agents/knowledge/architecture/window.md)).
