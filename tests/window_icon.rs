@@ -46,3 +46,25 @@ fn the_window_and_windows_icon_assets_are_valid() {
     }
     assert_eq!(sizes, [16, 32, 48, 256]);
 }
+
+/// The record that was found, in the accent of the dark palette, is
+/// where the mark has it: no file has the mark of before.
+#[test]
+fn the_icons_have_the_mark() {
+    let accent = aildb_desktop::theme::DARK.accent.into_rgba8();
+    let png = include_bytes!("../installer/assets/aildb.png");
+    let pixels = aildb_desktop::work::pixels(png, 512).unwrap();
+    assert_eq!((pixels.width, pixels.height), (64, 64));
+    // the middle of the record, which is at the right of the middle of
+    // its sheet
+    let near = |x: u32, y: u32| {
+        let at = ((y * pixels.width + x) * 4) as usize;
+        let found = &pixels.rgba[at..at + 4];
+        found.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 3)
+    };
+    assert!(near(36, 26), "the record is not at its place");
+    let svg = include_str!("../installer/assets/aildb.svg");
+    assert!(svg.contains("14.3,6 17.8,8 14.3,10 10.8,8"));
+    let said = format!("#{:02X}{:02X}{:02X}", accent[0], accent[1], accent[2]);
+    assert!(svg.contains(&said), "{svg}");
+}

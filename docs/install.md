@@ -11,16 +11,19 @@ apart from the window, and has no embedding engine in it.
 
 Started without an argument, `aildb-installer` opens a window, drawn
 by iced with the palette, the styles and the icons of aildb-desktop.
-A bar at its top names the six steps and has the switch between the
-dark and the light palette; the step is below it, and at the bottom
-the buttons that go back and on. A button that cannot be pressed yet
+A column at its left names the six steps, those that are done with a
+tick, and has the switch between the dark and the light palette; the
+step is beside it, and under the step the buttons that go back and on.
+A light passes over the part that is running, unless the settings of a
+window that is there already keep it from moving (`still`,
+[desktop.md](desktop.md)). A button that cannot be pressed yet
 gives no message.
 
 1. **Welcome.** What the installer does. Where an installation is
    there already, its version and variant, and a button that goes
    to its removal.
 2. **Licences.** The list of what is installed with its licences,
-   and the text of the one that is chosen in it. `Next` waits for
+   and under it the text of the one that is chosen in it. `Next` waits for
    the agreement.
 3. **Graphics card.** The machine is looked at, on a thread of its
    own, and the variants are shown with what each computes on or
@@ -76,6 +79,7 @@ server, while one that the installation needs is missing.
 | aildb, aildb-desktop and the installer | Apache License 2.0, `LICENSE` | always |
 | llama.cpp | MIT License, in `NOTICE` | always |
 | whisper.cpp, Silero VAD, Symphonia, OpenH264 and libvpx, which hear a recording and read a video | MIT License, Mozilla Public License 2.0, BSD 2-Clause and BSD 3-Clause, in `NOTICE` | always |
+| Fira Sans and Fira Mono, the fonts of the windows | SIL Open Font License 1.1, in `assets/fonts/OFL.txt` | always |
 | The crates compiled into the executables | each its own, in `THIRD-PARTY` | always |
 | The libraries of NVIDIA CUDA | the agreement of NVIDIA for its development kits | for the variant `cuda` |
 | The model nomic-embed-text v1.5 | Apache License 2.0 | when it is fetched |
@@ -668,7 +672,8 @@ between the directory of the files and the server of MCP, and that
 step was longer than the window of 900 by 720 and was moved by a
 bar. Since then they are the fourth step, `Models`, and the options
 the fifth: each is in the window whole, at its longest, with no bar
-to move it by, and the window has the size it had. Where this page
+to move it by. The window is 1120 by 720 since 2026-12-30, when
+the steps became a list at its left. Where this page
 says of a model that the step of the options offers it, asks about
 it or says it, that is the step of the models since that day.
 `installer/tests/window.rs` draws both, the step of the models with
@@ -1537,7 +1542,7 @@ pictures not answered, answered with no and with yes, the reason
 the step waits for and the licence asked again at each, a file and
 no model taken in the place of an answer and the way back, and the
 settings read by the code of aildb-desktop. `window.rs` draws every step without
-a display at 900x720 with the simulator of iced and clicks through
+a display at the size it opens with, 1120x720, with the simulator of iced and clicks through
 them; `make shots` writes each as a PNG file, since 2026-12-20 in
 both palettes, the other one as `NAME-light` or `NAME-dark`.
 

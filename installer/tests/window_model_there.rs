@@ -17,15 +17,12 @@ use aildb_installer::manifest::Manifest;
 use aildb_installer::model::{self, Offered};
 use aildb_installer::payload::Payload;
 use aildb_installer::system::{self, Env};
-use aildb_installer::wizard::{Chosen, Message, Setup, Step, Wizard};
+use aildb_installer::wizard::{Chosen, Message, Setup, Step, WINDOW, Wizard};
 use common::{CARD, PROCESSOR, aildb, payload_of};
-use iced_test::core::{Settings as CoreSettings, Size};
 use iced_test::{Simulator, selector};
 
-const WINDOW: Size = Size::new(900.0, 720.0);
-
 fn sim(w: &Wizard) -> Simulator<'_, Message> {
-    Simulator::with_size(CoreSettings::default(), WINDOW, w.view())
+    Simulator::with_size(aildb_desktop::theme::settings(), WINDOW, w.view())
 }
 
 /// What the user does to the window as it is drawn now, and the

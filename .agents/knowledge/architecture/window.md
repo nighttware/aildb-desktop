@@ -1,7 +1,7 @@
 ---
 title: The window
-last-verified: 2026-12-29
-sources: docs/desktop.md, src/, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
+last-verified: 2026-12-30
+sources: docs/desktop.md, src/, tests/theme.rs, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
 status: current
 ---
 
@@ -263,3 +263,119 @@ the executable of aildb, and holds here. It waits for review.
   Rejected: `winresource::compile()`, whose `rustc-link-lib` can
   propagate across workspace library dependencies and collide.
   Waits for review.
+- **Shape + text status and plain inline metadata instead of pills**
+  (2026-12-30). Replaced non-interactive `pill` and `accent_pill`
+  badges across `aildb-desktop` and `aildb-installer` with plain
+  text and geometric shape + text status indicators (`Icon::Dot`,
+  `Icon::Square`, `Icon::Triangle`, `Icon::Diamond` drawn on
+  `canvas`), keeping frames only on structural containers and actual
+  interactive buttons (`chip_button` radius reduced from `999.0` to
+  `8.0`). Status in the top bar and installer steps pairs a distinct
+  shape with sentence-case text, while ranks, scores, active
+  options, preview metadata and variant recommendations render as
+  plain or middot-separated text. Since the same day a failure alone
+  has a shape, and work that goes on a light over its verb: a shape
+  before `3 records` said nothing that the words do not. Waits for
+  review.
+- **A palette and fonts of its own** (2026-12-30): burnt amber on
+  warm neutrals that lean to green, in `src/theme.rs`, under the
+  names the colors had; those of before were close to the colors of
+  the product of another company. aildb-site has the same values. A
+  test (`tests/theme.rs`) holds that a text has 4.5 to 1 on what is
+  under it, which the muted text has not on what is chosen: there a
+  text is the second one. A corner has 3 points at most and nothing
+  has a shadow. Fira Sans, in the weights 400 and 500, and Fira Mono
+  are in the executable (`assets/fonts`): the window had the font of
+  the system, another on each machine, while its pictures were drawn
+  in Fira Sans, which `iced_test` alone brings. Rejected: the
+  feature `fira-sans` of iced, which has one weight and no mono.
+  Waits for review.
+- **The mark is the record that was found** (2026-12-30): a sheet
+  with two records, the nearest of them filled, over a second sheet.
+  It keeps the layers of the mark before it, which was close to the
+  one of another company of databases. At 20 points and less it has
+  the record alone, larger. `src/icons.rs` draws it, and
+  `tools/icons.py` writes the icon of the programs from the same
+  points, which a test looks for. The other icons have square ends
+  and corners, and Index is what goes into a file, no longer a stack.
+  Waits for review.
+- **A light passes over the words of a running job** (2026-12-30),
+  from the left to the right, each 1.8 seconds over the verb of what
+  is done (`searching`, `indexing`, `checking`, `reading`,
+  `building`, `stopping`) and each 14 seconds over `Light mode` or
+  `Dark mode`. It is a widget (`src/glow.rs`) that keeps its own time
+  and asks for its next frame, thirty in a second while the light is
+  there and one when the next pass begins: the state of the window
+  has no message of it. The word is drawn once for each of 28 slices,
+  of which the slice alone is seen, so its letters keep their places.
+  Rejected: `iced::time::every`, which the executor of this window,
+  the thread pool, has not; a color for each letter, which is seen in
+  steps. iced and winit do not say whether the system asks for less
+  movement, so `still` of `gui.json` does, and no view has a control
+  for it. The light over the switch rests in a window that has not the
+  keys, and a minute after the mouse or a key was used last. In the
+  executable of a release on a laptop with an Intel and an NVIDIA RTX
+  3050 (Linux, 2026-12-30), a pass was 7 hundredths of a second of the
+  processor while the card was awake, and 1.5 seconds, most of them in
+  the kernel, where the system had put the card to sleep, which it does
+  after some 12 seconds: a light each 14 seconds woke it each time.
+  With the rest, the process used 0.01 seconds in the last 35 of 112.
+  The letters take the color of the light, so each step of it is read
+  as a text is, 4.5 to 1 or more on every ground such a word is on
+  (`tests/theme.rs`). In the light palette its middle was the amber
+  `#D99A1F`, 1.75 to 1 on the switch under the pointer; it is
+  `#9A4700`, a warmer color and not a paler one, since on a light
+  ground a paler text is a weaker one.
+  Waits for review.
+- **A list of records under a question, and rules in place of boxes**
+  (2026-12-30). The question was a bubble at the right, its answer
+  began with the mark, a result was a card and the composer floated
+  over the bottom with an arrow: the shape of an assistant that
+  converses, which this is not. The question is now the title of what
+  was found for it; the records are rows between two rules, whose
+  ranks and scores are read down a column; the composer is a bar on
+  the whole width, with the name of the source that is asked, since a
+  question goes to one source, and a button that says `Search`. The
+  tools come before the sources, and `New search` is beside the
+  question. The view of a source that nothing was asked of says what
+  its index has. Search works as it did: the feed, the preview at the
+  right and the turns of each source are the same. Rejected: buttons
+  that open a source in the composer, which the sidebar and the view
+  without a source have. Waits for review.
+- **A question that is asked is held at the top of the feed**
+  (2026-12-30). The feed went to a new turn only when it was at its
+  end. The records of a question are more than the window has room for,
+  and a person who read them from the first was not at the end: the
+  next question was added out of view. Whoever sends a question is now
+  shown it, wherever the feed was. Its place was computed from the
+  height the feed had said last; it is now asked of the widgets as
+  they are laid out (`feed::go`), when the question is sent and when
+  its records are there. The last turn has at the least the height of
+  the feed, so that its question is at the top with one record too.
+  And the question is drawn at the top while its records are scrolled
+  (`feed::Topic`), so that what is read has its question over it, also
+  where a turn above has changed its height. A question higher than a
+  third of the feed is not held, since it would hide its records.
+  Rejected: the widget `float` of iced, which draws the question in
+  an overlay, through which a record under it is pressed; and the
+  newest question first, which turns the order of the feed around.
+  Waits for review.
+- **A failure is said whole under the bar at the top** (2026-12-30).
+  It was one line of the bar, 560 points at the most and with no way
+  to read the rest, and the cause stands at the end, after what was
+  typed or a path. Index and Build say it nowhere else. It now has a
+  line of its own over the view, wrapped, also inside a word, and
+  scrolled beyond 132 points, so that the form stays in view. A search
+  that failed says it in its turn, and not twice. Rejected: a tip over
+  the cut line, which a keyboard does not reach. Waits for review.
+- **The other views are lines and forms on the whole width**
+  (2026-12-30), as Search is. Index and Build are forms of parts, a
+  title at the left and its inputs beside it, over a bar that has the
+  button that runs them: it was under the form, out of the window
+  once the sentences of a run came after it. Those sentences are the
+  first part now, and the progress is in the bar beside `Stop`. The
+  headers have no icon and no path, which the bar over the view has.
+  The ground of what is marked is a color of its own and not the
+  accent at 16 in 100: the renderer of wgpu mixes in linear light, and
+  a marked row of a sheet came out three times as strong. Waits for
+  review.

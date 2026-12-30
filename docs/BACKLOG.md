@@ -608,3 +608,53 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   and `installer/Cargo.toml` name `tag = "v0.4.1"` (merge `2b05e97`
   of pull request 71 of aildb), taking the place of revision
   `08425f6`.
+- [x] A palette and fonts of its own (2026-12-30): the colors of
+  `src/theme.rs` are those of aildb-site, a text has 4.5 to 1 on what
+  is under it, and Fira Sans and Fira Mono are in both executables,
+  under a licence that the installer lists
+  ([page](../.agents/knowledge/architecture/window.md)).
+- [x] The mark of the record that was found (2026-12-30): in both
+  windows and in `aildb.svg`, `aildb.png` and `aildb.ico`, which
+  `tools/icons.py` writes; a test finds it in the files
+  ([page](../.agents/knowledge/architecture/window.md)).
+- [x] A light over the words of a running job (2026-12-30), and once
+  in a while over the switch of the palette: `src/glow.rs`, a widget
+  that asks for a frame only while the light is there, and `still` of
+  `gui.json`, with which nothing moves
+  ([page](../.agents/knowledge/architecture/window.md)).
+- [x] Search as a list of records under a question (2026-12-30): rows
+  between rules, a bar for the question, the tools over the sources,
+  and what the index of a source has before anything is asked of it
+  (`tests/window_search.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).
+- [x] `make shots` writes its pictures again where there are some
+  (2026-12-30): one that was there was compared and kept, so a view
+  that changed had the picture of before. They are drawn apart and
+  copied when all of them are, so that no other file of the directory
+  is touched (`tests/shots.rs`).
+- [x] Index, Browser, Build and MCP as lines and forms on the whole
+  width (2026-12-30): the button that runs a form and the progress are
+  in view wherever it is scrolled
+  ([page](../.agents/knowledge/architecture/window.md)).
+- [x] The installer drawn as the window is (2026-12-30): its steps at
+  the left, the variants as lines, and the step that is marked once an
+  installation ended or failed, which was the one of the options
+  ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] The window of the installer 1120 points wide (2026-12-30), where
+  it was 900: the list of the steps had taken 220 of them from the
+  texts ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] The agreement of NVIDIA in a box of 230 points (2026-12-30),
+  where it was 104 and showed four lines
+  ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] A question that is asked is taken to the top of the feed and
+  held there over its records (2026-12-30), where it was added out of
+  view of a person who read the ones before
+  (`tests/window_feed.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).
+- [x] Why something failed is said whole under the bar at the top
+  (2026-12-30), where it was cut at 560 points before its cause
+  (`tests/window_failure.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).
+- [x] The light over a word is read at every step in the light palette
+  too (2026-12-30; `tests/theme.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).

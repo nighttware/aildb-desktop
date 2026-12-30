@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "aildb-desktop"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aildb",
  "embed-resource",
@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "aildb-installer"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aildb",
  "aildb-desktop",

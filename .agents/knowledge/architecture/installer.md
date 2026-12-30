@@ -1,6 +1,6 @@
 ---
 title: The installer
-last-verified: 2026-12-29
+last-verified: 2026-12-30
 sources: docs/install.md, installer/, tools/dist.sh, Containerfile, .github/workflows/release.yml
 status: current
 ---
@@ -817,6 +817,18 @@ follows was chosen on 2026-12-13 and waits for review.
   window of 780 points, and one of 975 by 780, were tried first and
   still had the bar. What it asks of a machine is said without
   figures. Waits for review.
+- **The window is 1120 by 720** (2026-12-30). The list of the steps
+  took 220 points of the 900 it had, and the sentences of most steps
+  were broken in two lines. At 1120 most are on one, and the height
+  stays, in which every step was whole. The tests draw the window at
+  the size it opens with, `wizard::WINDOW`, and not at one of their
+  own. Waits for review.
+- **The agreement of NVIDIA has a box of 230 points** (2026-12-30).
+  It was 104, which showed four lines of a text that is agreed to,
+  over an empty part of the step. 230 is what leaves the three
+  variants, the box and the agreement in the window without a scroll.
+  Rejected: a box that fills what is left, which in a window made
+  short leaves no line to read. Waits for review.
 - **Per-user Windows MSI with external payload archives**
   (2026-12-29). Distributing a standalone ~75 MB `.exe` carrying
   embedded `.tar.gz` payloads triggers browser download warnings
@@ -849,3 +861,13 @@ follows was chosen on 2026-12-13 and waits for review.
   (keeps the large packed-PE heuristic) and a pure-MSI installer
   without `aildb-installer` (loses GPU probing, model selection and
   MCP setup). Not yet run on Windows. Waits for review.
+- **The steps are a list at the left** (2026-12-30), where they were a
+  line at the top whose six names, each with a shape, had the width of
+  the window. A step that is done has a tick, the others their number.
+  A variant is a line that is taken by its circle, and the buttons are
+  in a bar at the bottom, as in the window. The step of what was
+  installed marked `Options`, from when there were five: every step is
+  ticked there, and `Install` is marked where the installation failed.
+  The light over the part that is running is the one of the window
+  ([page](window.md)), and `still` of its settings holds here too.
+  Waits for review.

@@ -15,8 +15,12 @@ use crate::payload::CUDA_LICENCE;
 pub const APACHE: &str = include_str!("../../LICENSE");
 
 /// The notice of aildb-desktop, with the licences of llama.cpp and
-/// whisper.cpp, of Silero VAD, of Symphonia, of OpenH264 and of libvpx.
+/// whisper.cpp, of Silero VAD, of Symphonia, of OpenH264, of libvpx and
+/// of the fonts.
 pub const NOTICE: &str = include_str!("../../NOTICE");
+
+/// The SIL Open Font License, which the fonts are distributed under.
+pub const OFL: &str = include_str!("../../assets/fonts/OFL.txt");
 
 /// The file THIRD-PARTY as the build wrote it (`build.rs`): an
 /// introduction, then for each crate four lines,
@@ -50,7 +54,7 @@ pub struct Licence {
 
 /// aildb and its window, llama.cpp, and what hears a recording and
 /// reads a video: the notice has the text of each, and what it says
-/// of the patents of H.264.
+/// of the patents of H.264. And the fonts of the two windows.
 pub fn own() -> Vec<Licence> {
     vec![
         Licence {
@@ -72,6 +76,12 @@ pub fn own() -> Vec<Licence> {
             licence: "MIT AND MPL-2.0 AND BSD-2-Clause AND BSD-3-Clause".to_string(),
             source: "https://github.com/nighttware/aildb/blob/main/NOTICE".to_string(),
             texts: vec![("NOTICE", NOTICE)],
+        },
+        Licence {
+            of: "Fira Sans and Fira Mono, the fonts of the windows".to_string(),
+            licence: "OFL-1.1".to_string(),
+            source: "https://github.com/mozilla/Fira".to_string(),
+            texts: vec![("OFL.txt", OFL)],
         },
     ]
 }

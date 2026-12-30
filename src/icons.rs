@@ -12,7 +12,6 @@ pub enum Icon {
     PanelLeft,
     Plus,
     Search,
-    ArrowUp,
     Sliders,
     Folder,
     FolderPlus,
@@ -21,7 +20,8 @@ pub enum Icon {
     Pin,
     PinFilled,
     Close,
-    Layers,
+    /// What goes into an index.
+    Index,
     List,
     Hammer,
     Plug,
@@ -29,14 +29,12 @@ pub enum Icon {
     Moon,
     Copy,
     Check,
-    Play,
-    Stop,
     Refresh,
     ChevronLeft,
     ChevronRight,
     Terminal,
-    Alert,
     Image,
+    Triangle,
 }
 
 /// How an icon chooses its stroke color from the active theme.
@@ -65,6 +63,9 @@ impl Tone {
         }
     }
 }
+
+/// The most points a side at which the mark is drawn as a small one.
+const SMALL: f32 = 20.0;
 
 struct Glyph {
     icon: Icon,
@@ -95,9 +96,9 @@ impl<Message> canvas::Program<Message> for Glyph {
         let scale = bounds.width.min(bounds.height) / 24.0;
         let stroke = Stroke::default()
             .with_color(color)
-            .with_width((1.9 * scale).max(1.1))
-            .with_line_cap(LineCap::Round)
-            .with_line_join(LineJoin::Round);
+            .with_width((1.8 * scale).max(1.1))
+            .with_line_cap(LineCap::Square)
+            .with_line_join(LineJoin::Miter);
 
         let pt = |x: f32, y: f32| Point::new(x * scale, y * scale);
         let line = |frame: &mut Frame, x1: f32, y1: f32, x2: f32, y2: f32| {
@@ -120,32 +121,52 @@ impl<Message> canvas::Program<Message> for Glyph {
 
         match self.icon {
             Icon::Brand => {
-                // Layered diamond vector prism representing a single-file vector index.
-                let top = Path::new(|b| {
-                    b.move_to(pt(12.0, 2.5));
-                    b.line_to(pt(21.0, 7.5));
-                    b.line_to(pt(12.0, 12.5));
-                    b.line_to(pt(3.0, 7.5));
-                    b.close();
-                });
-                frame.fill(&top, Color { a: 0.22, ..color });
-                frame.stroke(&top, stroke);
-                poly(
-                    &mut frame,
-                    &[(3.0, 12.2), (12.0, 17.2), (21.0, 12.2)],
-                    false,
-                );
-                poly(
-                    &mut frame,
-                    &[(3.0, 16.8), (12.0, 21.8), (21.0, 16.8)],
-                    false,
-                );
+                // a sheet with the record that was found, over a
+                // second sheet. Where it is small it has that record
+                // alone, larger: the other is lost there. The points
+                // are those of tools/icons.py
+                let small = bounds.width <= SMALL;
+                let round = Stroke::default()
+                    .with_color(color)
+                    .with_width(if small { 2.0 } else { 1.9 } * scale)
+                    .with_line_cap(LineCap::Round)
+                    .with_line_join(LineJoin::Round);
+                let shape = |pts: &[(f32, f32)], close: bool| {
+                    Path::new(|b| {
+                        for (i, &(x, y)) in pts.iter().enumerate() {
+                            match i {
+                                0 => b.move_to(pt(x, y)),
+                                _ => b.line_to(pt(x, y)),
+                            }
+                        }
+                        if close {
+                            b.close();
+                        }
+                    })
+                };
+                if small {
+                    let sheet = [(12.0, 2.0), (22.0, 8.0), (12.0, 14.0), (2.0, 8.0)];
+                    let found = [(12.9, 5.6), (17.0, 8.0), (12.9, 10.4), (8.8, 8.0)];
+                    let under = [(2.0, 15.0), (12.0, 21.0), (22.0, 15.0)];
+                    frame.stroke(&shape(&sheet, true), round);
+                    frame.fill(&shape(&found, true), color);
+                    frame.stroke(&shape(&under, false), round);
+                } else {
+                    let sheet = [(12.0, 2.5), (21.5, 8.0), (12.0, 13.5), (2.5, 8.0)];
+                    let found = [(14.3, 6.0), (17.8, 8.0), (14.3, 10.0), (10.8, 8.0)];
+                    let other = [(8.3, 6.9), (10.2, 8.0), (8.3, 9.1), (6.4, 8.0)];
+                    let under = [(2.5, 14.5), (12.0, 20.0), (21.5, 14.5)];
+                    frame.stroke(&shape(&sheet, true), round);
+                    frame.fill(&shape(&found, true), color);
+                    frame.fill(&shape(&other, true), Color { a: 0.5, ..color });
+                    frame.stroke(&shape(&under, false), round);
+                }
             }
             Icon::PanelLeft => {
                 let rect = Path::rounded_rectangle(
                     pt(3.0, 3.0),
                     Size::new(18.0 * scale, 18.0 * scale),
-                    (3.0 * scale).into(),
+                    0.0.into(),
                 );
                 frame.stroke(&rect, stroke);
                 line(&mut frame, 9.0, 3.0, 9.0, 21.0);
@@ -157,10 +178,6 @@ impl<Message> canvas::Program<Message> for Glyph {
             Icon::Search => {
                 frame.stroke(&Path::circle(pt(10.8, 10.8), 6.8 * scale), stroke);
                 line(&mut frame, 15.8, 15.8, 20.8, 20.8);
-            }
-            Icon::ArrowUp => {
-                line(&mut frame, 12.0, 19.0, 12.0, 5.0);
-                poly(&mut frame, &[(6.0, 11.0), (12.0, 5.0), (18.0, 11.0)], false);
             }
             Icon::Sliders => {
                 line(&mut frame, 4.0, 7.0, 9.0, 7.0);
@@ -256,20 +273,12 @@ impl<Message> canvas::Program<Message> for Glyph {
                 line(&mut frame, 6.5, 6.5, 17.5, 17.5);
                 line(&mut frame, 17.5, 6.5, 6.5, 17.5);
             }
-            Icon::Layers => {
+            Icon::Index => {
+                line(&mut frame, 12.0, 3.5, 12.0, 13.0);
+                poly(&mut frame, &[(7.5, 8.8), (12.0, 13.3), (16.5, 8.8)], false);
                 poly(
                     &mut frame,
-                    &[(12.0, 3.5), (20.5, 8.0), (12.0, 12.5), (3.5, 8.0)],
-                    true,
-                );
-                poly(
-                    &mut frame,
-                    &[(3.5, 12.5), (12.0, 17.0), (20.5, 12.5)],
-                    false,
-                );
-                poly(
-                    &mut frame,
-                    &[(3.5, 16.5), (12.0, 21.0), (20.5, 16.5)],
+                    &[(3.5, 13.5), (12.0, 18.5), (20.5, 13.5)],
                     false,
                 );
             }
@@ -331,7 +340,7 @@ impl<Message> canvas::Program<Message> for Glyph {
                 let front = Path::rounded_rectangle(
                     pt(9.0, 9.0),
                     Size::new(11.0 * scale, 11.0 * scale),
-                    (2.0 * scale).into(),
+                    0.0.into(),
                 );
                 frame.stroke(&front, stroke);
                 poly(
@@ -348,23 +357,6 @@ impl<Message> canvas::Program<Message> for Glyph {
             }
             Icon::Check => {
                 poly(&mut frame, &[(5.0, 12.5), (10.0, 17.5), (19.5, 7.0)], false);
-            }
-            Icon::Play => {
-                let tri = Path::new(|b| {
-                    b.move_to(pt(7.0, 5.0));
-                    b.line_to(pt(19.0, 12.0));
-                    b.line_to(pt(7.0, 19.0));
-                    b.close();
-                });
-                frame.fill(&tri, color);
-            }
-            Icon::Stop => {
-                let sq = Path::rounded_rectangle(
-                    pt(6.0, 6.0),
-                    Size::new(12.0 * scale, 12.0 * scale),
-                    (2.0 * scale).into(),
-                );
-                frame.fill(&sq, color);
             }
             Icon::Refresh => {
                 let arc1 = Path::new(|b| {
@@ -392,16 +384,11 @@ impl<Message> canvas::Program<Message> for Glyph {
                 poly(&mut frame, &[(5.0, 8.0), (10.5, 12.5), (5.0, 17.0)], false);
                 line(&mut frame, 12.5, 17.0, 19.5, 17.0);
             }
-            Icon::Alert => {
-                frame.stroke(&Path::circle(pt(12.0, 12.0), 8.5 * scale), stroke);
-                line(&mut frame, 12.0, 8.0, 12.0, 12.8);
-                frame.fill(&Path::circle(pt(12.0, 16.0), 1.1 * scale), color);
-            }
             Icon::Image => {
                 let rect = Path::rounded_rectangle(
                     pt(3.5, 4.5),
                     Size::new(17.0 * scale, 15.0 * scale),
-                    (2.5 * scale).into(),
+                    0.0.into(),
                 );
                 frame.stroke(&rect, stroke);
                 frame.stroke(&Path::circle(pt(8.5, 9.5), 1.6 * scale), stroke);
@@ -416,6 +403,15 @@ impl<Message> canvas::Program<Message> for Glyph {
                     ],
                     false,
                 );
+            }
+            Icon::Triangle => {
+                let tri = Path::new(|b| {
+                    b.move_to(pt(12.0, 4.0));
+                    b.line_to(pt(20.5, 19.0));
+                    b.line_to(pt(3.5, 19.0));
+                    b.close();
+                });
+                frame.fill(&tri, color);
             }
         }
 

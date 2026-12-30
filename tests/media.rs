@@ -66,6 +66,7 @@ fn what_is_said_has_its_interval_and_its_words() {
     // what was heard is the text, and is prose that the preview wraps
     let (text, prose) = said.shown().unwrap();
     assert_eq!((text.trim(), prose), ("lantern signal.", true));
+    assert!(said.prose());
     assert!(
         said.excerpt()
             .starts_with("words.mp3, speech, 0:00:01\u{2013}0:00:02\n\nlantern signal")

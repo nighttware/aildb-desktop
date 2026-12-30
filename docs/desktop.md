@@ -6,7 +6,8 @@ asks no server, and what it writes is what the commands of `aildb`
 write, the file of an index. The documents of aildb say what an
 index, a search, a filter and a model are
 (https://github.com/nighttware/aildb, `docs/`). The window is
-drawn by iced with a warm dark and light palette and vector icons
+drawn by iced with a dark and a light palette (`src/theme.rs`), its own
+fonts, Fira Sans and Fira Mono, and vector icons
 rendered on iced's canvas.
 
 `aildb-desktop --version` prints two lines, the version of the window
@@ -23,25 +24,33 @@ that a shell shows it with the icon of that entry (`docs/install.md`).
 
 The window always opens on the text interaction screen (`Search`),
 whether or not a target is selected and regardless of which tool was
-open in a previous run. When no queries have been sent yet, the main
-canvas presents a centered welcome view with a rounded text composer.
-When no target is open, pasting an existing directory or index file
-path into the composer opens it directly, or quick action buttons open
-the system dialogs.
+open in a previous run. When no queries have been sent yet, the view
+begins with the name of the source, what is asked of it, and, once its
+file was checked, its records, model, scores and size, with a button
+that opens Browser and, for a directory, `Index again`, which opens
+Index and begins a run. When no target is open, pasting an existing
+directory or index file path into the composer opens it directly, or
+two buttons open the system dialogs.
 
-A collapsible sidebar sits on the left with a brand header, a
-`New search` action that returns to the fresh text canvas, the list of
-sources, icon-driven navigation for the five tools (`Search`, `Index`,
-`Browser`, `Build`, `MCP`), and a footer toggle between dark and light
-modes, and under it the two lines of `--version`. A slim top bar shows the sidebar toggle when collapsed, the
-active source breadcrumb, a compact status pill for running, finished,
-or failed work, which is shown in the view of the tool whose work it
-is of and in no other, and a quick `New search` icon button once a session has
-results.
+A sidebar of 236 points at the left, which can be hidden, has the
+mark, the five tools (`Search`, `Index`, `Browser`, `Build`, `MCP`),
+the list of sources, the switch between the dark and the light
+palette, and under it the two lines of `--version`. A bar over the
+view has the name and the path of the active source, and at its right
+what the tool in view is doing or did last: a text, before which a
+failure alone has a shape (`▲`). It is shown in the view of the tool
+whose work it is of and in no other. While work goes on, a light
+passes over its verb from the left to the right, and over
+`Searching...` under a question; it passes over the name of the
+palette once in 14 seconds, in a window that has the keys and whose
+mouse or keys were used within the minute.
+
+What is of one thing is parted from another by a rule. A frame is of
+what is pressed or typed into: no text has one to be seen by.
 
 ## The sources
 
-Under `SOURCES` in the sidebar are the targets: a directory, which
+Under `Sources` in the sidebar are the targets: a directory, which
 `aildb index` indexes and a search finds by words, or the file of an
 index, which a search finds by a vector. Icon buttons open a folder or
 an index file through the system dialogs, or toggle an inline path
@@ -80,8 +89,10 @@ it fetched (`docs/install.md`). `last` is the same three of the
 directory that the window indexed last, as its index has them once
 the run ended: what is written into the inputs while a run goes, or
 for a run that is stopped before it publishes, is of no index and
-is not kept. `device` is the name of the device that was chosen in
-Index. An installation of another variant keeps it, and the engine
+is not kept. `still`, when it is `true`, keeps the light from passing over the words
+of a running job and over the switch of the palette: it is written by
+hand, since the window has no control for it. `device` is the name of
+the device that was chosen in Index. An installation of another variant keeps it, and the engine
 of that variant can be without the device: one for the processor has
 no `Vulkan0`. Before a search of a directory and before a run of the
 index, and when Index is shown, a device that the engine of the
@@ -142,8 +153,8 @@ composer's image button or dropped onto the window
 (`aildb search DIRECTORY --image`): attaching a picture clears any
 typed words and typing words clears an attached picture, so the two
 are mutually exclusive. The attached picture appears as a removable
-thumbnail chip above the input, and a submitted picture search shows
-its thumbnail and filename inside the prompt bubble. Each attachment
+thumbnail above the input, and a submitted picture search shows
+its thumbnail and filename where a question has its words. Each attachment
 gets a version of its own: its bytes and small thumbnail are read
 once off the UI thread under that id, and submitting while that
 read is still in flight waits for it (or fails cleanly if the file
@@ -155,34 +166,40 @@ picture button is disabled with a tooltip pointing to Index and a
 dropped picture says so. When another writer has the index,
 the search is made on the index as it was published last and the turn
 says so. For a file, a query is a vector of comma-separated numbers.
-The composer is at the bottom of the view, in one place, and has the
-focus when Search is opened. Its icon buttons attach a folder or
-index file, pick a query picture when a directory is open, toggle
-the options row (result limit, filters, recall, a
-least score, and `No refresh`), and submit the query. What is set
-there is shown as chips beside the button while the row is closed,
-with one `Clear`, and the button is named for what is set. Each
-submitted query appends a turn to the feed: the prompt bubble with
-what was set for it, and clickable result cards with rank, score, the
-file, its place and its language, and a text snippet. The place is
+The composer is a bar at the bottom of the view, in one place and as
+wide as the view, and has the focus when Search is opened. It has the
+name of the source that is asked, the question and `Search`, and under
+them `New search`, which returns to the view of the source, `Picture`
+for a directory, and `Options`, which opens the options row (result
+limit, filters, recall, a least score, and `No refresh`). What is set
+there is shown as middot-separated text beside `Clear` while the row
+is closed, and `Options` is named for what is set. Each submitted
+query appends a turn to the feed: the question as its title, what was
+set for it, how many records match and of which model, and the
+records, a row each between two rules: its rank, the file, its place
+and its language, and a text snippet, and its score, the ranks under
+one another and the scores too. A row is pressed as a whole. The
+snippet of a code has the letters of code. The place is
 what the library says of the record (`index::source` of aildb): the
 lines of a text, the page of a PDF file, the sheet and the cells of
 a workbook, the heading and the blocks or the rows of a table of a
 document of Word, the width and the height of a picture.
-Under the last turn a line names the model and says how a score is
+Under the last turn a line says how a score is
 read: a similarity, which compares the results of one model and one
 collection, and no probability; for the cosine, 1 is the most in
 theory, and a score can pass it by a last digit, since its sums are
-rounded. The feed goes to a new turn when it
-was at its end and keeps its place when an older turn was being read;
-it keeps it too when another tool is opened and when the sidebar is
+rounded. A question that is asked is taken to the top of the feed,
+wherever the feed was, when it is sent and again when its records are
+there, and stays at the top while they are scrolled. A question that
+would take more than a third of the feed is scrolled with them. The
+feed keeps its place when another tool is opened and when the sidebar is
 collapsed. With a least score, a turn none of whose results reaches
 it says that nothing was found above it, and `Show them anyway` lists
 the ranked results below. A score is written with three decimals,
 but where they would put it on the other side of the least score: a
 record of 0.79961604 under a least score of 0.8 is written with all
 its digits, and not as 0.800. A result of a PDF file some of whose pages
-were not read says which. Clicking a card opens the preview panel at
+were not read says which. Clicking a row opens the preview at
 the right, with the file, the score, the lines and the text: the
 lines of prose that a file wrapped are joined, a line of 48
 characters or more going on in the next, and code is not wrapped but
@@ -276,7 +293,7 @@ video that is gone, one of other bytes and one that was written
 while it was read each have a line that says so, over the
 interval, which the record has in any case. Every frame before it
 is decoded, so the frame of a late scene of a long video takes as
-long as the video up to it; a card has no small picture of a scene
+long as the video up to it; a row has no small picture of a scene
 for that reason. A preview whose record is not in view any more,
 or whose pane was closed, is told to end, while the video is
 summed and before each packet of it is decoded, and the record in
@@ -286,7 +303,7 @@ so. Its points are made on the thread that reads it, by the crate
 `image` with the readers of PNG and of JPEG alone, a side of more
 than 2048 points made smaller, and a picture that would take more
 than 512 MiB to make is not drawn, with a line that says so. The
-card of a result that is a picture has it small at its left, 96
+row of a result that is a picture has it small at its left, 96
 points a side at the most, made the same way once the results are
 there. The rows of a sheet are drawn as a grid under the name of the
 sheet and its cells: the letters of the columns and the first row
@@ -315,10 +332,12 @@ of the table as the headings and no letters over the columns.
 or page, and `Open file` opens the file with the program of the
 system, which is not told the line. Re-submitting with an empty
 composer after changing options re-runs the previous query. A
-question asked of a directory that has no index is answered by a card
+question asked of a directory that has no index is answered by a text
 that says so, with a button that opens Index.
 
-**Index.** For a directory: card-grouped settings for the GGUF model
+**Index.** For a directory, a form of parts that rules separate, over
+a bar with its two buttons, which stays in view while the form is
+scrolled: the GGUF model
 file (typed or chosen via `Browse`), document and query prefixes, each
 on one line, with a line feed written `\n`, a carriage return `\r`, a
 tab `\t` and a backslash `\\`, as the prefix of Qwen3-Embedding has a
@@ -332,8 +351,9 @@ It can be chosen while a search goes: the window does not wait for
 the model that the search has, which goes when the next search finds
 it on another device than its own.
 The inputs reflect what the existing index holds. **Index directory**
-runs `aildb index` with a live progress bar and file/chunk counters,
-and says at the end what it did in sentences: the day and the hour
+runs `aildb index` with a live progress bar and file/chunk counters
+beside **Stop**,
+and says at the end what it did in sentences, over the inputs: the day and the hour
 of the run in UTC, the passages and the files of the index and its
 size, the files that were new, changed and gone, what the model
 embedded, and the PDF files some of whose pages were not read, each
@@ -372,7 +392,7 @@ stopped in the same way, since nothing would show it or stop it from
 then on, and what it says after that is not shown.
 
 **Browser.** Verifies the target index file whole, as `aildb check`
-does, displays the report in a stats grid (the model and what is put
+does, displays the report in two columns of lines (the model and what is put
 before a document and a question, the lines and bytes of a passage,
 the numbers of a vector, how a score is read, the records, and why an
 index has no groups: a part is cut into them from 1024 records on),
@@ -381,14 +401,14 @@ page beside a full document preview pane. Chevron icon buttons turn
 pages without re-checking the file, and **Check file** re-runs the
 full check.
 
-**Build.** Form card for `aildb build`: JSON Lines records file,
-optional binary32 vectors file, output `.aildb` path (each with a file
-picker icon button), dimension, distance measure, 8-bit integers, and
+**Build.** The form of `aildb build`, over the bar of its button: JSON Lines records file,
+optional binary32 vectors file, output `.aildb` path (each with
+`Browse`), dimension, distance measure, 8-bit integers, and
 groups. The built file becomes the active target.
 
-**MCP.** Ready-to-copy cards for connecting AI clients to the active
+**MCP.** Lines ready to copy for connecting AI clients to the active
 target via `aildb mcp`: Claude Code, Codex (`~/.codex/config.toml`),
-and JSON (`mcpServers`), indented, each with a `Copy` icon button that confirms
+and JSON (`mcpServers`), indented, each with a `Copy` button that confirms
 with a check icon once copied. The line for Claude Code is one for
 a shell: a path that has a space or another character a shell reads
 is in single quotes: for a shell of POSIX, and on Windows for
@@ -399,7 +419,7 @@ the line is not for it. The other two are text of TOML and of JSON.
 The command named is `aildb`: the
 executable of that name beside `aildb-desktop` if present, otherwise
 the name alone; when none is beside it and none is in a directory of
-`PATH`, a line above the cards says that a client will not find the
+`PATH`, a line above them says that a client will not find the
 command. This executable is not a server.
 
 While a job is running, buttons that start work are disabled.
@@ -408,6 +428,8 @@ While a job is running, buttons that start work are disabled.
 
 The executable is a program of the desktop: started from it, it is
 given no console, and started from a console it prints nothing there.
+The files of the icon are written by `python3 tools/icons.py`, from the
+mark.
 `build.rs` embeds `installer/assets/aildb.ico` into `aildb-desktop.exe`
 through `embed-resource` (`compile_for("aildb-desktop")`), so Explorer,
 the Start menu shortcut and Installed Apps show the icon, and the
@@ -451,6 +473,16 @@ composer; `make shots` writes each view as a PNG file, in the palette
 the window has and, since 2026-12-20, in the other one too, as
 `NAME-light` or `NAME-dark`, for whoever shows a view beside a light
 page and beside a dark one.
+`tests/window_search.rs` draws the source before and after its file was
+checked, presses `New search` and `Index again`, and looks at the
+columns of the records.
+`tests/window_feed.rs` asks one question after another and does the
+tasks that the state gives on the widgets: where each question is seen,
+that it stays while its records are scrolled, and that nothing is
+pressed through it.
+`tests/window_failure.rs` draws a build that failed: why is said whole
+under the bar at the top, on as many lines as it takes, and is scrolled
+there beyond 132 points.
 `tests/window_score.rs` draws a search whose nearest record is below
 its least score. Each test that draws the window is a file of its
 own, and so a process of its own: two renderers at a time in one
@@ -560,7 +592,8 @@ on each system it is for:
    says which.
 3. **Index directory**, then the sentences of the run; a PDF file
    with a page that is not read is named with that page.
-4. A question in Search: the model and the line of the score, a
+4. A question in Search: the light over `Searching...`, the model and
+   the line of the score, a
    result opened, `Copy` and `Open file`.
 5. A least score that nothing reaches, and `Show them anyway`.
 6. Another source and back: the questions of the first are there.

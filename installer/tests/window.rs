@@ -18,15 +18,12 @@ use aildb_installer::install::Said;
 use aildb_installer::model::{self, Offered};
 use aildb_installer::payload::Payload;
 use aildb_installer::system::{self, Env};
-use aildb_installer::wizard::{Chosen, Kind, Message, Other, Setup, Step, Wizard};
+use aildb_installer::wizard::{Chosen, Kind, Message, Other, Setup, Step, WINDOW, Wizard};
 use common::{CARD, CLIENT, PROCESSOR, aildb, payload_of};
-use iced_test::core::{Settings as CoreSettings, Size};
 use iced_test::{Simulator, selector};
 
-const WINDOW: Size = Size::new(900.0, 720.0);
-
 fn sim(w: &Wizard) -> Simulator<'_, Message> {
-    Simulator::with_size(CoreSettings::default(), WINDOW, w.view())
+    Simulator::with_size(aildb_desktop::theme::settings(), WINDOW, w.view())
 }
 
 /// What the user does to the window as it is drawn now, and the
@@ -196,6 +193,14 @@ fn the_steps_clicked_through() {
     drop(w.update(Message::Found(Ok(found))));
     assert_eq!(w.variant, "cuda");
     shot(&mut w, "installer-card-cuda");
+    // the box of its text takes the room of the step, and what is
+    // under it is seen without a scroll
+    let agree = sim(&w)
+        .find("I have read and agree to the licence of NVIDIA for these libraries")
+        .unwrap();
+    // but for the rounding of the sums
+    let seen = agree.visible_bounds().unwrap();
+    assert!((seen.height - agree.bounds().height).abs() < 0.01);
     // the licence of NVIDIA is asked for where its variant is chosen
     let sent = act(&mut w, |ui| {
         ui.click("Next").unwrap();
@@ -354,7 +359,7 @@ fn the_steps_clicked_through() {
         ui.click("Next").unwrap();
     });
     let sent = act(&mut w, |ui| {
-        ui.click("Install").unwrap();
+        ui.click(selector::id("install")).unwrap();
     });
     assert!(matches!(sent[..], [Message::Next]));
     assert_eq!(w.step, Step::Installing);
@@ -388,6 +393,10 @@ fn the_steps_clicked_through() {
     drop(w.update(Message::Installed(done.map(Box::new))));
     assert_eq!(w.step, Step::Done, "{:?}", w.error);
     shot(&mut w, "installer-done");
+    // every step is ticked: none has its number
+    for n in 1..=6 {
+        assert!(sim(&w).find(n.to_string().as_str()).is_err(), "{n}");
+    }
 
     drop(
         w.update(Message::Installed(Err(
@@ -396,6 +405,9 @@ fn the_steps_clicked_through() {
         ))),
     );
     shot(&mut w, "installer-failed");
+    // the last one is where it ended
+    assert!(sim(&w).find("5").is_err());
+    assert!(sim(&w).find("6").is_ok());
 
     // the removal
     let mut remove = Wizard::new(setup(top.path()), true);
@@ -409,4 +421,12 @@ fn the_steps_clicked_through() {
     drop(remove.update(Message::Removed(left)));
     shot(&mut remove, "installer-removed");
     assert!(!home.join(".local/share/aildb").exists());
+
+    // who asked the window for no movement has none here
+    assert!(!remove.still);
+    let asked = setup(top.path());
+    let file = asked.settings.clone().unwrap();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"{\"still\":true}").unwrap();
+    assert!(Wizard::new(asked, false).still);
 }

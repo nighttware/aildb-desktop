@@ -6,6 +6,8 @@
 //! of aildb and starts no command of it; the one program it starts is
 //! the one of the system that opens a file (`work::opener`).
 
+pub mod feed;
+pub mod glow;
 pub mod icons;
 pub mod settings;
 pub mod theme;
@@ -47,7 +49,7 @@ pub const FEED: &str = "feed";
 pub const COMPOSER: &str = "composer-input";
 
 /// The space between two turns of the feed and the space after the
-/// last, by which the place of a new turn is known.
+/// last.
 pub(crate) const FEED_GAP: f32 = 22.0;
 pub(crate) const FEED_END: f32 = 20.0;
 
@@ -225,6 +227,8 @@ pub enum Message {
     Integers(bool),
     Device(work::Device),
     RunIndex,
+    /// The Index view opened and a run of it begun, from Search.
+    IndexAgain,
     StopIndex,
     /// How far a run of the index is, and how it ended: the run, by
     /// its number, and what it said.
@@ -312,10 +316,9 @@ pub struct App {
     /// Where the feed is, as it said last; nothing while all of it
     /// is seen.
     pub place: Option<Place>,
-    /// Where the feed is scrolled to when the search under way ends:
-    /// the top of its turn, if the feed was at its end when the
-    /// search began.
-    follow: Option<f32>,
+    /// The turn that the feed goes to when Search is opened next: that
+    /// of a search which ended while another tool was in view.
+    follow: Option<usize>,
     pub indexing: Indexing,
     /// Where the model of `indexing` is from.
     pub origin: Origin,
@@ -578,13 +581,6 @@ impl App {
             .is_some_and(|t| t.is_dir() && !work::indexed(t))
     }
 
-    /// Where the feed goes when the search under way ends, for a
-    /// test: the top of the turn of that search, or nothing for a
-    /// feed that is left where it is.
-    pub fn following(&self) -> Option<f32> {
-        self.follow
-    }
-
     /// The sources whose questions are kept while another is in use.
     pub fn kept_sources(&self) -> usize {
         self.kept.len()
@@ -614,9 +610,24 @@ impl App {
         self.save();
     }
 
-    /// The feed where it was, and the keys given to the composer.
-    fn back_to_search(&self) -> Task<Message> {
+    /// The feed at the turn that was asked last.
+    fn show_last_turn(&mut self) -> Task<Message> {
+        let last = self.turns.len().checked_sub(1);
+        if self.settings.tab != Tab::Search {
+            self.follow = last;
+            return Task::none();
+        }
+        self.follow = None;
+        last.map_or_else(Task::none, feed::go)
+    }
+
+    /// The feed where it was, or at the turn that ended since, and the
+    /// keys given to the composer.
+    fn back_to_search(&mut self) -> Task<Message> {
         let focus = operation::focus(COMPOSER);
+        if self.follow.is_some() {
+            return Task::batch([self.show_last_turn(), focus]);
+        }
         match self.place {
             Some(p) => Task::batch([
                 operation::scroll_to(
@@ -1019,7 +1030,6 @@ impl App {
     fn fail_pending_search(&mut self, session: u64, error: String) {
         self.searches.remove(&session);
         self.searching = false;
-        self.follow = None;
         if let Some(last) = self.turns.last_mut()
             && matches!(last.outcome, TurnOutcome::Searching)
         {
@@ -1371,6 +1381,7 @@ impl App {
                             && pending.session == self.session
                         {
                             self.fail_pending_search(pending.session, err);
+                            return self.show_last_turn();
                         }
                     }
                 }
@@ -1429,20 +1440,6 @@ impl App {
                     self.asked.image = prev.image.clone();
                 }
                 let asked = self.asked.clone();
-                // the turn that is added now begins where the feed
-                // ends: the feed goes there if it is at its end, and
-                // stays where it is for a person who reads above
-                let top = match self.place {
-                    None => Some(0.0),
-                    Some(p) if p.offset + p.height >= p.content - 2.0 * FEED_GAP => {
-                        Some(p.content - FEED_END + FEED_GAP / 2.0)
-                    }
-                    Some(_) => None,
-                };
-                let to_top = match top {
-                    Some(y) => operation::scroll_to(FEED, AbsoluteOffset { x: 0.0, y }),
-                    None => Task::none(),
-                };
                 if target.is_dir() && !work::indexed(&target) {
                     // nothing of it can be searched, and the engine
                     // is not asked: the window says so itself
@@ -1452,7 +1449,7 @@ impl App {
                     self.loading_query_image = None;
                     self.query_image_error = None;
                     self.status = Status::Idle;
-                    return to_top;
+                    return self.show_last_turn();
                 }
                 // of a directory alone: the file of an index is
                 // searched with its vectors, and no device is asked
@@ -1466,7 +1463,9 @@ impl App {
                     turn.note = self.device_gone.clone();
                 }
                 self.turns.push(turn);
-                self.follow = top;
+                // whoever asks is shown the question, wherever the
+                // feed was, and then what was found for it
+                let to_turn = self.show_last_turn();
                 let session = self.session;
                 self.searching = true;
                 self.searches.insert(session, (target.clone(), Vec::new()));
@@ -1485,13 +1484,13 @@ impl App {
                             target,
                             asked,
                         });
-                        return to_top;
+                        return to_turn;
                     }
                     if let Some((err_id, err)) = &self.query_image_error
                         && *err_id == pic.id
                     {
                         self.fail_pending_search(session, err.clone());
-                        return to_top;
+                        return to_turn;
                     }
                     // Re-running an earlier image turn whose initial
                     // load had failed: reload under a fresh id so the
@@ -1499,7 +1498,7 @@ impl App {
                     let path = pic.path.clone();
                     let load = self.attach_search_image(path);
                     let Some(new_pic) = self.asked.image.clone() else {
-                        return to_top;
+                        return to_turn;
                     };
                     let mut asked = asked;
                     asked.image = Some(new_pic.clone());
@@ -1512,9 +1511,9 @@ impl App {
                         target,
                         asked,
                     });
-                    return Task::batch([to_top, load]);
+                    return Task::batch([to_turn, load]);
                 }
-                return Task::batch([to_top, self.run_search_job(session, target, asked)]);
+                return Task::batch([to_turn, self.run_search_job(session, target, asked)]);
             }
             // of a target that was closed or a session that was
             // cleared since: what it found is not shown. If the index
@@ -1541,7 +1540,6 @@ impl App {
                 let source = source.or_else(|| self.target().map(Path::to_path_buf));
                 self.index_seen += 1;
                 self.searching = false;
-                let follow = self.follow.take();
                 let refreshed = refreshed(&source, &found);
                 if refreshed {
                     self.report_let_go(&found);
@@ -1597,11 +1595,9 @@ impl App {
                     // way, by one of a session before
                     false => self.browser_wanted(),
                 });
-                // the feed at the top of the turn that ended, which
-                // is higher now than it was while it was searched
-                if let Some(y) = follow {
-                    tasks.push(operation::scroll_to(FEED, AbsoluteOffset { x: 0.0, y }));
-                }
+                // the turn is higher now than it was while it was
+                // searched, so its top can be at that of the feed
+                tasks.push(self.show_last_turn());
                 return Task::batch(tasks);
             }
             Message::ShowBelow(turn_idx) => {
@@ -1712,6 +1708,10 @@ impl App {
                     self.engines.forget();
                     self.save();
                 }
+            }
+            Message::IndexAgain => {
+                let shown = self.update(Message::Tab(Tab::Index));
+                return Task::batch([shown, self.update(Message::RunIndex)]);
             }
             Message::RunIndex => {
                 let Some(dir) = self.target().filter(|t| t.is_dir()).map(Path::to_path_buf) else {
@@ -2014,6 +2014,7 @@ pub fn run() -> Result<()> {
         App::update,
         App::view,
     )
+    .settings(theme::settings())
     .title("aildb")
     .theme(App::theme)
     .subscription(App::subscription)

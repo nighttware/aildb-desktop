@@ -15,7 +15,7 @@ use std::path::Path;
 use aildb_desktop::work::{self, Building};
 use aildb_desktop::{App, Message, TurnOutcome};
 use iced_test::Simulator;
-use iced_test::core::{Settings as CoreSettings, Size};
+use iced_test::core::Size;
 
 const WINDOW: Size = Size::new(1200.0, 780.0);
 
@@ -26,7 +26,7 @@ fn put(dir: &Path, path: &str, bytes: &[u8]) {
 }
 
 fn sim(app: &App) -> Simulator<'_, Message> {
-    Simulator::with_size(CoreSettings::default(), WINDOW, app.view())
+    Simulator::with_size(aildb_desktop::theme::settings(), WINDOW, app.view())
 }
 
 #[test]
