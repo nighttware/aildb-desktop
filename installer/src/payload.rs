@@ -4,22 +4,31 @@
 //! of the processor and of Vulkan, or the one of macOS, are in the
 //! installer itself; another is a file.
 
-use std::fs::File;
+use std::fmt::Write as _;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use aildb::error::{Error, Result};
 use flate2::read::GzDecoder;
+use sha2::{Digest, Sha256};
 use tar::{Archive, EntryType};
 
 use crate::fetch::Remote;
 use crate::manifest::Manifest;
 
-include!(concat!(env!("OUT_DIR"), "/carried.rs"));
+/// An external payload archive packaged beside the installer (as in
+/// the Windows MSI) whose expected digest and length were recorded
+/// when the installer was built (`AILDB_EXTERNAL_PAYLOAD_DIR`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct External<'a> {
+    pub variant: &'static str,
+    pub sha256: &'a str,
+    pub bytes: u64,
+}
 
-/// The variants an installer may carry embedded or beside itself in
-/// `payloads/<variant>.tar.gz`, in the order they are offered.
-const VARIANTS: [&str; 3] = ["cpu", "vulkan", "metal"];
+include!(concat!(env!("OUT_DIR"), "/carried.rs"));
 
 /// The directory beside the running executable where packaged payload
 /// archives live when not embedded in the executable itself (as on
@@ -28,38 +37,101 @@ fn payloads_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("payloads"))
 }
 
-/// The names of the variants carried embedded in the executable or as
-/// `<variant>.tar.gz` files inside `dir`.
-pub fn carried_in(dir: Option<&Path>) -> Vec<&'static str> {
+/// The names of the variants carried embedded in the executable or
+/// listed in `external` when `dir` is present. Builds without
+/// build-time `external` records never discover sibling archives.
+pub fn carried_in(dir: Option<&Path>, external: &[External<'_>]) -> Vec<&'static str> {
     let mut all: Vec<&'static str> = CARRIED.iter().map(|(name, _)| *name).collect();
-    if let Some(dir) = dir {
-        for variant in VARIANTS {
-            if !all.contains(&variant) && dir.join(format!("{variant}.tar.gz")).is_file() {
-                all.push(variant);
+    if !external.is_empty() && dir.is_some_and(Path::is_dir) {
+        for ext in external {
+            if !all.contains(&ext.variant) {
+                all.push(ext.variant);
             }
         }
     }
     all
 }
 
-/// The payload of `variant` embedded in the executable, or as
-/// `<variant>.tar.gz` inside `dir`.
-pub fn beside(dir: Option<&Path>, variant: &str) -> Option<Payload> {
+/// Read `path` into memory and verify its exact length and SHA-256
+/// digest against `ext` before any unpacking or probing.
+fn read_verified(path: &Path, ext: &External<'_>) -> Result<Payload> {
+    let meta = fs::symlink_metadata(path).map_err(|e| {
+        Error::invalid(format!(
+            "the payload {} at {} cannot be read: {e}",
+            ext.variant,
+            path.display()
+        ))
+    })?;
+    if !meta.is_file() {
+        return Err(Error::invalid(format!(
+            "the payload {} at {} is not a regular file",
+            ext.variant,
+            path.display()
+        )));
+    }
+    let file =
+        File::open(path).map_err(|e| Error::io(format!("cannot open {}", path.display()), e))?;
+    let mut buf = Vec::new();
+    file.take(ext.bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| Error::io(format!("cannot read {}", path.display()), e))?;
+    let got_len = buf.len() as u64;
+    if got_len != ext.bytes {
+        let len_desc = if got_len > ext.bytes {
+            format!("more than {} bytes", ext.bytes)
+        } else {
+            format!("{got_len} bytes")
+        };
+        return Err(Error::invalid(format!(
+            "the payload {} at {} is {len_desc}, expected {} bytes",
+            ext.variant,
+            path.display(),
+            ext.bytes
+        )));
+    }
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(&buf) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    if hex != ext.sha256 {
+        return Err(Error::invalid(format!(
+            "the payload {} at {} has SHA-256 {hex}, expected {}",
+            ext.variant,
+            path.display(),
+            ext.sha256
+        )));
+    }
+    Ok(Payload::Bytes(Arc::from(buf)))
+}
+
+/// The payload of `variant` embedded in the executable, or verified
+/// from `<variant>.tar.gz` inside `dir` when `variant` is recorded
+/// in `external`. Unlisted archives are ignored (`Ok(None)`); listed
+/// archives whose file is missing, changed, or unreadable fail
+/// before probing or installation.
+pub fn beside(
+    dir: Option<&Path>,
+    external: &[External<'_>],
+    variant: &str,
+) -> Result<Option<Payload>> {
     if let Some((_, bytes)) = CARRIED.iter().find(|(name, _)| *name == variant) {
-        return Some(Payload::Carried(bytes));
+        return Ok(Some(Payload::Carried(bytes)));
     }
-    let dir = dir?;
-    if !VARIANTS.contains(&variant) {
-        return None;
-    }
+    let Some(ext) = external.iter().find(|e| e.variant == variant) else {
+        return Ok(None);
+    };
+    let Some(dir) = dir.filter(|d| d.is_dir()) else {
+        return Ok(None);
+    };
     let path = dir.join(format!("{variant}.tar.gz"));
-    path.is_file().then_some(Payload::File(path))
+    read_verified(&path, ext).map(Some)
 }
 
 /// The names of the variants that are carried by this installer
-/// (embedded in the executable or in `payloads/` beside it).
+/// (embedded in the executable or recorded as external archives when
+/// `payloads/` is present beside it).
 pub fn carried() -> Vec<&'static str> {
-    carried_in(payloads_dir().as_deref())
+    carried_in(payloads_dir().as_deref(), EXTERNAL)
 }
 
 /// The payload of CUDA, which is too large to carry: where a release
@@ -91,20 +163,24 @@ pub fn offered() -> Vec<&'static str> {
 pub enum Payload {
     /// In this executable.
     Carried(&'static [u8]),
+    /// Verified bytes loaded from an external archive packaged beside
+    /// this executable.
+    Bytes(Arc<[u8]>),
     /// In a file.
     File(PathBuf),
 }
 
 impl Payload {
     /// The payload of a variant that this installer carries (embedded
-    /// in the executable or in `payloads/` beside it).
-    pub fn of(variant: &str) -> Option<Payload> {
-        beside(payloads_dir().as_deref(), variant)
+    /// in the executable or verified from `payloads/` beside it).
+    pub fn of(variant: &str) -> Result<Option<Payload>> {
+        beside(payloads_dir().as_deref(), EXTERNAL, variant)
     }
 
     fn open(&self) -> Result<Archive<GzDecoder<Box<dyn Read + '_>>>> {
-        let bytes: Box<dyn Read> = match self {
+        let bytes: Box<dyn Read + '_> = match self {
             Payload::Carried(bytes) => Box::new(*bytes),
+            Payload::Bytes(bytes) => Box::new(bytes.as_ref()),
             Payload::File(path) => Box::new(
                 File::open(path)
                     .map_err(|e| Error::io(format!("cannot open {}", path.display()), e))?,

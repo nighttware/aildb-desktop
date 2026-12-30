@@ -822,15 +822,20 @@ follows was chosen on 2026-12-13 and waits for review.
   embedded `.tar.gz` payloads triggers browser download warnings
   and antivirus packer heuristics on Windows. On Windows,
   `tools/dist.sh` builds `aildb-installer.exe` with
-  `AILDB_PAYLOAD_DIR=` empty and packages it beside
-  `payloads/<variant>.tar.gz` inside a per-user WiX 5 MSI
-  (`installer/windows/aildb-installer.wxs`) installing to
-  `%LOCALAPPDATA%\aildb-setup` with `ARPSYSTEMCOMPONENT=1` (so the
-  single Installed Apps entry stays the one `aildb-installer`
-  registers) and launching `aildb-installer.exe` on interactive
-  installs (`UILevel > 2`). `payload::carried` and `Payload::of`
-  discover `payloads/<variant>.tar.gz` beside the executable when
-  not embedded. Rejected: a direct wrapper around the ~75 MB `.exe`
+  `AILDB_PAYLOAD_DIR=` empty and `AILDB_EXTERNAL_PAYLOAD_DIR` naming
+  the built archives so `installer/build.rs` records each expected
+  variant's byte length and SHA-256 in `EXTERNAL`, then packages
+  `aildb-installer.exe` beside `payloads/<variant>.tar.gz` inside a
+  per-user WiX 5 MSI (`installer/windows/aildb-installer.wxs`)
+  installing to `%LOCALAPPDATA%\aildb-setup` with
+  `ARPSYSTEMCOMPONENT=1` (so the single Installed Apps entry stays
+  the one `aildb-installer` registers) and launching
+  `aildb-installer.exe` on interactive installs (`UILevel > 2`).
+  `payload::carried` and `Payload::of` inspect `payloads/` only for
+  variants recorded in `EXTERNAL`, reading and verifying exact
+  length and SHA-256 into `Payload::Bytes` before probing or
+  unpacking; builds without `AILDB_EXTERNAL_PAYLOAD_DIR` never
+  discover sibling archives. Rejected: a direct wrapper around the ~75 MB `.exe`
   (keeps the large packed-PE heuristic) and a pure-MSI installer
   without `aildb-installer` (loses GPU probing, model selection and
   MCP setup). Not yet run on Windows. Waits for review.

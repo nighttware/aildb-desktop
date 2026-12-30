@@ -174,10 +174,16 @@ if [ -z "$native" ]; then
 		--output "type=local,dest=$out" "$dist/src"
 else
 	# on Windows the MSI carries the payloads beside aildb-installer.exe
-	# inside its cabinet instead of embedding them in the PE binary
+	# inside its cabinet instead of embedding them in the PE binary,
+	# and records their expected digests at build time
 	payload_dir=$top/$dist/src/payloads
-	[ "$system" = windows ] && payload_dir=
-	(cd "$src" && AILDB_PAYLOAD_DIR=$payload_dir AILDB_CUDA_URL=$cuda_url \
+	external_payload_dir=
+	if [ "$system" = windows ]; then
+		payload_dir=
+		external_payload_dir=$top/$dist/src/payloads
+	fi
+	(cd "$src" && AILDB_PAYLOAD_DIR=$payload_dir \
+		AILDB_EXTERNAL_PAYLOAD_DIR=$external_payload_dir AILDB_CUDA_URL=$cuda_url \
 		AILDB_CUDA_SHA256=$cuda_sha256 AILDB_CUDA_BYTES=$cuda_bytes \
 		AILDB_CUDA_LICENCE=${cuda_licence:+$top/$dist/src/payloads/$cuda_licence} \
 		cargo build --release --locked -p aildb-installer)

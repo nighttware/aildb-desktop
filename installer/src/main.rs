@@ -121,7 +121,7 @@ fn installed(dir: Option<PathBuf>) -> Option<PathBuf> {
 /// directory of the installer, after what a fetch before left
 /// there, and is named with it so that it goes once it is installed.
 fn payload_of(env: &Env, variant: &str) -> Result<Option<(Payload, Option<cache::Whole>)>> {
-    if let Some(payload) = Payload::of(variant) {
+    if let Some(payload) = Payload::of(variant)? {
         return Ok(Some((payload, None)));
     }
     let Some(remote) = payload::cuda().filter(|_| variant == "cuda") else {
@@ -153,13 +153,18 @@ fn window(env: Env, remove: bool, dir: Option<PathBuf>) -> Result<()> {
     use aildb_installer::wizard::{self, Setup};
     // the icon of the window, for as long as it is open
     let _shown = system::shown(&env);
+    let mut payloads = Vec::new();
+    if !remove {
+        for v in payload::carried() {
+            if let Some(p) = Payload::of(v)? {
+                payloads.push((v.to_string(), p));
+            }
+        }
+    }
     let setup = Setup {
         settings: system::settings(&env),
         env,
-        payloads: payload::carried()
-            .into_iter()
-            .filter_map(|v| Some((v.to_string(), Payload::of(v)?)))
-            .collect(),
+        payloads,
         cuda: payload::cuda(),
         model: model::nomic(),
         card_model: model::qwen3(),
@@ -184,7 +189,8 @@ fn run(args: Args) -> Result<()> {
     let mut out = std::io::stdout();
     let offered = payload::offered();
     if args.detect {
-        let found = detect::look(&env, &offered, Payload::of("vulkan").as_ref())?;
+        let vulkan = Payload::of("vulkan")?;
+        let found = detect::look(&env, &offered, vulkan.as_ref())?;
         for card in &found.nvidia {
             // the memory in MiB, as the driver says it
             let _ = writeln!(out, "nvidia: {}, {} MiB", card.name, card.memory >> 20);
@@ -270,8 +276,12 @@ fn run(args: Args) -> Result<()> {
             None => return Err(detect::unknown(&variant, &offered)),
         },
         (None, None) => {
-            let found = detect::look(&env, &offered, Payload::of("vulkan").as_ref())?;
+            let vulkan = Payload::of("vulkan")?;
+            let found = detect::look(&env, &offered, vulkan.as_ref())?;
             let taken = match found.recommended() {
+                Some(variant) if variant == "vulkan" => {
+                    vulkan.map(|payload| (variant, (payload, None)))
+                }
                 Some(variant) => payload_of(&env, &variant)?.map(|payload| (variant, payload)),
                 None => None,
             };
@@ -295,6 +305,10 @@ fn run(args: Args) -> Result<()> {
         (false, None) => Some(Model::Fetch(offered)),
     };
     let speech = args.speech.then(|| model::speech_offered(&variant));
+    let fallback = (variant != install::PROCESSOR)
+        .then(|| Payload::of(install::PROCESSOR))
+        .transpose()?
+        .flatten();
     let asked = Asked {
         variant,
         payload,
@@ -305,7 +319,7 @@ fn run(args: Args) -> Result<()> {
             replace: args.replace,
         },
         uninstaller: std::env::current_exe().ok(),
-        fallback: Payload::of(install::PROCESSOR),
+        fallback,
         model,
         processor_model: Some(Model::Fetch(model::nomic())),
         speech,

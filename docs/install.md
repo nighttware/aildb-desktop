@@ -151,8 +151,16 @@ whose files are at its top: the executables `aildb-desktop` and
 `aildb`, `LICENSE`, `NOTICE` and `BUILD`. An installer is built with
 its payloads in it: each file `<variant>.tar.gz` of the directory
 that `AILDB_PAYLOAD_DIR` names when it is built, of the variants
-`cpu`, `vulkan` and `metal`. Built without that variable it carries
-none, and a payload is a file named by `--payload`.
+`cpu`, `vulkan` and `metal`. On Windows, where the MSI places those
+archives in `payloads/` beside `aildb-installer.exe` instead of
+embedding them in the PE binary, the build names that directory in
+`AILDB_EXTERNAL_PAYLOAD_DIR`, which records each expected variant's
+byte length and SHA-256 into the executable; builds without
+`AILDB_EXTERNAL_PAYLOAD_DIR` ignore sibling `payloads/` directories,
+and builds with it verify the archive's exact length and SHA-256
+into memory before probing (`--detect`) or unpacking. Built without
+either variable it carries none, and a payload is a file named by
+`--payload`.
 
 A payload is read whole before anything is written. One that has an
 entry that is no file or directory, or a path that leaves the
@@ -1406,7 +1414,10 @@ is compiled once for the two and they are of one `Cargo.lock`, and
 packed with `LICENSE`, `NOTICE` and `BUILD`, which says the versions,
 the revisions, how it was built and with which features. Then the installer is built with
 `AILDB_PAYLOAD_DIR` naming those archives, which `installer/build.rs`
-puts into it.
+puts into it (or on Windows with `AILDB_EXTERNAL_PAYLOAD_DIR`, which
+records their lengths and SHA-256 digests so the MSI can ship them
+beside `aildb-installer.exe` and verify them before probing or
+unpacking).
 
 | System | `VARIANTS` unless named | The installer |
 |---|---|---|
