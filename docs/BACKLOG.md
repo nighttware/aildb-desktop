@@ -677,3 +677,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   fails to open is started again so, and one that does not open says
   why (`src/start.rs`, `tests/start.rs`, `tests/windows_start.rs`, `tools/window-check.sh`,
   `docs/desktop.md`).
+- [x] The executables of Windows have the runtime of Visual C++ in
+  them (2026-12-30), which a machine may not have
+  (`.cargo/config.toml`, `tests/windows_runtime.rs`,
+  `installer/tests/windows_runtime.rs`, `docs/install.md`).

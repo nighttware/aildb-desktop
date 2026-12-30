@@ -1,0 +1,12 @@
+# The runtime of Visual C++ linked into the executables of Windows. It
+# is no part of Windows, and a machine that has no program that brought
+# it would start none of them.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# llama.cpp is built by CMake, which is told apart: the first is read by
+# the build of llama-cpp-sys-2, which hands the second to CMake. On
+# another system neither does anything.
+[env]
+LLAMA_STATIC_CRT = "1"
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"

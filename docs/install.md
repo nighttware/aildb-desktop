@@ -1475,6 +1475,11 @@ the steps of its generator of shaders ran out of their order, the
 installation before the configuration, and the variant of Vulkan was
 not built.
 
+The runtime of Visual C++ is linked into the executables of Windows
+(`.cargo/config.toml`): it is no part of Windows, and without it a
+program does not start. `tools/dist.sh` ends when an executable asks
+the system for it.
+
 `make dist-check [MODEL=FILE] [IMAGE=...]` runs
 `tools/dist-check.sh`: the installer for Linux in a container
 without Rust, git and network, AlmaLinux 8 unless another is named.

@@ -99,3 +99,4 @@ in `docs/TODO.md`.
 - [ ] 2026-12-30 — Index and Build as forms over a bar with their button, the sentences of the last run before the inputs, Browser and MCP as lines ([page](../architecture/window.md))
 - [ ] 2026-12-30 — The steps of the installer as a list at the left, the variants as lines with a circle, and no card ([page](../architecture/installer.md))
 - [ ] 2026-12-30 — On Windows the processor draws where there is no card, one second start where the card fails within ten seconds, and a message where the window does not open ([page](../architecture/window.md))
+- [ ] 2026-12-30 — The runtime of Visual C++ linked into the executables of Windows ([page](../architecture/installer.md))
