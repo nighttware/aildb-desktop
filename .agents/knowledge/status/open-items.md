@@ -94,3 +94,4 @@ in `docs/TODO.md`.
 - [ ] 2026-12-30 — The mark of the record that was found, its small drawing, and the icon of the programs on a dark tile ([page](../architecture/window.md))
 - [ ] 2026-12-30 — The light over the verb of a running job and over the switch of the palette, its two paces, and `still` of `gui.json` with no control in the window ([page](../architecture/window.md))
 - [ ] 2026-12-30 — Search as a list of rows under a question, the composer as a bar with the name of the source, the tools over the sources, and `Index again`, which begins a run from Search ([page](../architecture/window.md))
+- [ ] 2026-12-30 — Index and Build as forms over a bar with their button, the sentences of the last run before the inputs, Browser and MCP as lines ([page](../architecture/window.md))

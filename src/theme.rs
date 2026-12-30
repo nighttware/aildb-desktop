@@ -2,7 +2,10 @@
 //! green, the fonts and the styles of the widgets. aildb-site has the
 //! same colors under the same names.
 
-use iced::widget::{button, container, scrollable, text, text_input};
+use iced::overlay::menu;
+use iced::widget::{
+    button, checkbox, container, pick_list, progress_bar, scrollable, text, text_input,
+};
 use iced::{Background, Border, Color, Font, Theme};
 
 /// The colors of a palette, by what each is for.
@@ -20,6 +23,8 @@ pub struct Tokens {
     pub text_muted: Color,
     pub accent: Color,
     pub accent_hover: Color,
+    /// The ground of what is marked. It is a color of its own and not
+    /// the accent let through, which each renderer mixes its own way.
     pub accent_soft: Color,
     pub accent_text: Color,
     /// The middle of the light that passes over a text.
@@ -32,10 +37,6 @@ pub struct Tokens {
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
-}
-
-const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
-    Color::from_rgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a)
 }
 
 pub const DARK: Tokens = Tokens {
@@ -51,13 +52,13 @@ pub const DARK: Tokens = Tokens {
     text_muted: rgb(0x98, 0x99, 0x86),
     accent: rgb(0xDF, 0xA6, 0x3C),
     accent_hover: rgb(0xED, 0xBB, 0x5E),
-    accent_soft: rgba(0xDF, 0xA6, 0x3C, 0.16),
+    accent_soft: rgb(0x41, 0x39, 0x23),
     accent_text: rgb(0x22, 0x19, 0x00),
     glow: rgb(0xFF, 0xF0, 0xC9),
     success: rgb(0x7C, 0xC7, 0x9B),
-    success_soft: rgba(0x7C, 0xC7, 0x9B, 0.16),
+    success_soft: rgb(0x31, 0x3E, 0x32),
     danger: rgb(0xF0, 0x8A, 0x8A),
-    danger_soft: rgba(0xF0, 0x8A, 0x8A, 0.16),
+    danger_soft: rgb(0x44, 0x34, 0x2F),
 };
 
 pub const LIGHT: Tokens = Tokens {
@@ -73,13 +74,13 @@ pub const LIGHT: Tokens = Tokens {
     text_muted: rgb(0x61, 0x61, 0x54),
     accent: rgb(0x83, 0x55, 0x00),
     accent_hover: rgb(0x6A, 0x44, 0x00),
-    accent_soft: rgba(0x83, 0x55, 0x00, 0.12),
+    accent_soft: rgb(0xED, 0xE7, 0xD8),
     accent_text: rgb(0xFF, 0xFB, 0xEF),
     glow: rgb(0xD9, 0x9A, 0x1F),
     success: rgb(0x2B, 0x6A, 0x48),
-    success_soft: rgba(0x2B, 0x6A, 0x48, 0.12),
+    success_soft: rgb(0xE2, 0xEA, 0xE0),
     danger: rgb(0xA9, 0x2A, 0x2A),
-    danger_soft: rgba(0xA9, 0x2A, 0x2A, 0.12),
+    danger_soft: rgb(0xF1, 0xE2, 0xDD),
 };
 
 /// The most a corner is rounded by.
@@ -165,6 +166,37 @@ pub fn hairline(theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(t.border)),
         ..Default::default()
+    }
+}
+
+/// The line of a list that is in view, where it is none to press.
+pub fn marked(marked: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let t = tokens_of(theme);
+        container::Style {
+            background: marked.then_some(Background::Color(t.surface_hover)),
+            border: Border {
+                radius: RADIUS.into(),
+                ..Border::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+/// The mark of one of several of which one is taken, 16 points a side.
+pub fn radio(taken: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let t = tokens_of(theme);
+        container::Style {
+            background: Some(Background::Color(t.surface)),
+            border: Border {
+                color: if taken { t.accent } else { t.border_strong },
+                width: if taken { 5.0 } else { 1.0 },
+                radius: 8.0.into(),
+            },
+            ..Default::default()
+        }
     }
 }
 
@@ -500,6 +532,75 @@ pub fn field_input(theme: &Theme, status: text_input::Status) -> text_input::Sty
     }
 }
 
+/// A box that is checked or not.
+pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
+    let t = tokens_of(theme);
+    let (checkbox::Status::Active { is_checked }
+    | checkbox::Status::Hovered { is_checked }
+    | checkbox::Status::Disabled { is_checked }) = status;
+    let hovered = matches!(status, checkbox::Status::Hovered { .. });
+    let (ground, border) = match (is_checked, hovered) {
+        (true, false) => (t.accent, t.accent),
+        (true, true) => (t.accent_hover, t.accent_hover),
+        (false, true) => (t.surface_hover, t.border_strong),
+        (false, false) => (t.surface, t.border_strong),
+    };
+    checkbox::Style {
+        background: Background::Color(ground),
+        icon_color: t.accent_text,
+        border: Border {
+            color: border,
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        text_color: Some(t.text),
+    }
+}
+
+/// An input that takes one of a list, as `field_input` is drawn.
+pub fn choice(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let t = tokens_of(theme);
+    let open = matches!(status, pick_list::Status::Opened { .. });
+    pick_list::Style {
+        text_color: t.text,
+        placeholder_color: t.text_muted,
+        handle_color: t.text_secondary,
+        background: Background::Color(t.surface),
+        border: Border {
+            color: if open { t.accent } else { t.border_strong },
+            width: 1.0,
+            radius: RADIUS.into(),
+        },
+    }
+}
+
+/// The list of it.
+pub fn choice_menu(theme: &Theme) -> menu::Style {
+    let t = tokens_of(theme);
+    menu::Style {
+        background: Background::Color(t.surface),
+        border: Border {
+            color: t.border_strong,
+            width: 1.0,
+            radius: RADIUS.into(),
+        },
+        text_color: t.text,
+        selected_text_color: t.text,
+        selected_background: Background::Color(t.surface_hover),
+        shadow: Default::default(),
+    }
+}
+
+/// How far a job is.
+pub fn progress(theme: &Theme) -> progress_bar::Style {
+    let t = tokens_of(theme);
+    progress_bar::Style {
+        background: Background::Color(t.surface_hover),
+        bar: Background::Color(t.accent),
+        border: Border::default(),
+    }
+}
+
 // --- Text & Scrollable ---
 
 pub fn primary_text(theme: &Theme) -> text::Style {
@@ -523,12 +624,6 @@ pub fn secondary_text(theme: &Theme) -> text::Style {
 pub fn accent_text(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(tokens_of(theme).accent),
-    }
-}
-
-pub fn success_text(theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(tokens_of(theme).success),
     }
 }
 

@@ -332,7 +332,9 @@ composer after changing options re-runs the previous query. A
 question asked of a directory that has no index is answered by a text
 that says so, with a button that opens Index.
 
-**Index.** For a directory: card-grouped settings for the GGUF model
+**Index.** For a directory, a form of parts that rules separate, over
+a bar with its two buttons, which stays in view while the form is
+scrolled: the GGUF model
 file (typed or chosen via `Browse`), document and query prefixes, each
 on one line, with a line feed written `\n`, a carriage return `\r`, a
 tab `\t` and a backslash `\\`, as the prefix of Qwen3-Embedding has a
@@ -346,8 +348,9 @@ It can be chosen while a search goes: the window does not wait for
 the model that the search has, which goes when the next search finds
 it on another device than its own.
 The inputs reflect what the existing index holds. **Index directory**
-runs `aildb index` with a live progress bar and file/chunk counters,
-and says at the end what it did in sentences: the day and the hour
+runs `aildb index` with a live progress bar and file/chunk counters
+beside **Stop**,
+and says at the end what it did in sentences, over the inputs: the day and the hour
 of the run in UTC, the passages and the files of the index and its
 size, the files that were new, changed and gone, what the model
 embedded, and the PDF files some of whose pages were not read, each
@@ -386,7 +389,7 @@ stopped in the same way, since nothing would show it or stop it from
 then on, and what it says after that is not shown.
 
 **Browser.** Verifies the target index file whole, as `aildb check`
-does, displays the report in a stats grid (the model and what is put
+does, displays the report in two columns of lines (the model and what is put
 before a document and a question, the lines and bytes of a passage,
 the numbers of a vector, how a score is read, the records, and why an
 index has no groups: a part is cut into them from 1024 records on),
@@ -395,14 +398,14 @@ page beside a full document preview pane. Chevron icon buttons turn
 pages without re-checking the file, and **Check file** re-runs the
 full check.
 
-**Build.** Form card for `aildb build`: JSON Lines records file,
-optional binary32 vectors file, output `.aildb` path (each with a file
-picker icon button), dimension, distance measure, 8-bit integers, and
+**Build.** The form of `aildb build`, over the bar of its button: JSON Lines records file,
+optional binary32 vectors file, output `.aildb` path (each with
+`Browse`), dimension, distance measure, 8-bit integers, and
 groups. The built file becomes the active target.
 
-**MCP.** Ready-to-copy cards for connecting AI clients to the active
+**MCP.** Lines ready to copy for connecting AI clients to the active
 target via `aildb mcp`: Claude Code, Codex (`~/.codex/config.toml`),
-and JSON (`mcpServers`), indented, each with a `Copy` icon button that confirms
+and JSON (`mcpServers`), indented, each with a `Copy` button that confirms
 with a check icon once copied. The line for Claude Code is one for
 a shell: a path that has a space or another character a shell reads
 is in single quotes: for a shell of POSIX, and on Windows for
@@ -413,7 +416,7 @@ the line is not for it. The other two are text of TOML and of JSON.
 The command named is `aildb`: the
 executable of that name beside `aildb-desktop` if present, otherwise
 the name alone; when none is beside it and none is in a directory of
-`PATH`, a line above the cards says that a client will not find the
+`PATH`, a line above them says that a client will not find the
 command. This executable is not a server.
 
 While a job is running, buttons that start work are disabled.

@@ -328,3 +328,14 @@ the executable of aildb, and holds here. It waits for review.
   right and the turns of each source are the same. Rejected: buttons
   that open a source in the composer, which the sidebar and the view
   without a source have. Waits for review.
+- **The other views are lines and forms on the whole width**
+  (2026-12-30), as Search is. Index and Build are forms of parts, a
+  title at the left and its inputs beside it, over a bar that has the
+  button that runs them: it was under the form, out of the window
+  once the sentences of a run came after it. Those sentences are the
+  first part now, and the progress is in the bar beside `Stop`. The
+  headers have no icon and no path, which the bar over the view has.
+  The ground of what is marked is a color of its own and not the
+  accent at 16 in 100: the renderer of wgpu mixes in linear light, and
+  a marked row of a sheet came out three times as strong. Waits for
+  review.

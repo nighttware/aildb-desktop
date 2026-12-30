@@ -14,17 +14,6 @@ fn contrast(a: Color, b: Color) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// The color that is seen of `over`, which may let what is under it
-/// through.
-fn on(over: Color, under: Color) -> Color {
-    let mix = |o: f32, u: f32| o * over.a + u * (1.0 - over.a);
-    Color::from_rgb(
-        mix(over.r, under.r),
-        mix(over.g, under.g),
-        mix(over.b, under.b),
-    )
-}
-
 #[test]
 fn a_text_is_read_on_what_is_under_it_in_both_palettes() {
     for (name, t) in [("dark", DARK), ("light", LIGHT)] {
@@ -45,7 +34,13 @@ fn a_text_is_read_on_what_is_under_it_in_both_palettes() {
                 t.text_secondary,
                 surface_hover,
             ),
-            ("a text on a marked row", t.text, on(t.accent_soft, surface)),
+            ("a text on a marked row", t.text, t.accent_soft),
+            (
+                "the number of a marked row",
+                t.text_secondary,
+                t.accent_soft,
+            ),
+            ("a button that is on", t.accent, t.accent_soft),
         ];
         for under in [canvas, sidebar, surface, surface_alt] {
             pairs.push(("a text", t.text, under));

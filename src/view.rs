@@ -76,22 +76,23 @@ fn field<'a>(
     on: impl Fn(String) -> Message + 'a,
 ) -> Column<'a, Message> {
     column![
-        text(label).size(12).style(theme::secondary_text),
+        text(label).size(13).style(theme::secondary_text),
         text_input(hint, value)
             .on_input(on)
             .padding([9, 11])
-            .size(14)
+            .size(13)
             .style(theme::field_input),
     ]
-    .spacing(5)
+    .spacing(6)
 }
 
 fn check<'a>(label: &'a str, on: bool, f: impl Fn(bool) -> Message + 'a) -> El<'a> {
     checkbox(on)
         .label(label)
-        .text_size(13)
-        .size(16)
-        .spacing(7)
+        .text_size(14)
+        .size(17)
+        .spacing(9)
+        .style(theme::check)
         .on_toggle(f)
         .into()
 }
@@ -186,18 +187,19 @@ fn snippet(raw: &str) -> String {
     }
 }
 
-/// Key-value metadata grid inside a calm card.
+/// What a file has, a name and its value, in two columns of lines
+/// that a rule parts.
 fn stats_grid<'a>(items: &'a [(String, String)]) -> El<'a> {
-    let mut rows = column![].spacing(6);
-    for chunk in items.chunks(2) {
-        let mut r = row![].spacing(16);
-        for (name, value) in chunk {
-            r = r.push(
+    let mut lines = column![];
+    for pair in items.chunks(2) {
+        let mut line = row![].spacing(20).padding([8, 0]);
+        for (name, value) in pair {
+            line = line.push(
                 row![
-                    text(name).size(13).style(theme::secondary_text).width(190),
+                    text(name).size(13).style(theme::secondary_text).width(150),
                     text(value)
                         .font(theme::MONO)
-                        .size(13)
+                        .size(12)
                         .wrapping(text::Wrapping::WordOrGlyph)
                         .width(Length::Fill),
                 ]
@@ -205,40 +207,104 @@ fn stats_grid<'a>(items: &'a [(String, String)]) -> El<'a> {
                 .width(Length::Fill),
             );
         }
-        if chunk.len() == 1 {
-            r = r.push(space().width(Length::Fill));
+        if pair.len() == 1 {
+            line = line.push(space().width(Length::Fill));
         }
-        rows = rows.push(r);
+        lines = lines.push(h_rule()).push(line);
     }
-    container(rows)
-        .padding([12, 16])
+    container(lines)
+        .padding(Padding {
+            top: 0.0,
+            right: SIDE,
+            bottom: 14.0,
+            left: SIDE,
+        })
         .width(Length::Fill)
-        .style(theme::card)
         .into()
 }
 
-/// Page header used by Index, Browser, Build and MCP views.
-fn page_header<'a>(
-    kind: Icon,
-    title: &'a str,
-    subtitle: String,
-    trailing: Option<El<'a>>,
-) -> El<'a> {
-    let mut header = row![
-        icon(kind, 22.0, Tone::Accent),
-        column![
-            text(title).size(20),
-            text(subtitle).size(13).style(theme::secondary_text),
+/// The title of a view, and at its right what is of the whole of it.
+/// The bar over it has the source already.
+fn page_header<'a>(said: &'a str, about: Option<String>, trailing: Option<El<'a>>) -> El<'a> {
+    let about = about.map(|about| {
+        text(about)
+            .size(13)
+            .line_height(1.4)
+            .style(theme::secondary_text)
+    });
+    container(
+        row![
+            column![title(said, 20.0)]
+                .push(about)
+                .spacing(4)
+                .width(Length::Fill)
         ]
-        .spacing(2)
-        .width(Length::Fill),
+        .push(trailing)
+        .spacing(12)
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding {
+        top: 18.0,
+        right: SIDE,
+        bottom: 16.0,
+        left: SIDE,
+    })
+    .into()
+}
+
+/// A part of a form: its title at the left and its inputs beside it,
+/// under a rule.
+fn section<'a>(said: &'a str, inputs: impl Into<El<'a>>) -> Column<'a, Message> {
+    column![
+        h_rule(),
+        row![
+            title(said, 14.0).width(150),
+            container(inputs).width(Length::Fill),
+        ]
+        .spacing(SIDE)
+        .padding([18.0, SIDE]),
     ]
-    .spacing(12)
-    .align_y(Alignment::Center);
-    if let Some(extra) = trailing {
-        header = header.push(extra);
-    }
-    header.into()
+}
+
+/// An input that names a file, and the button that chooses it.
+fn file_field<'a>(
+    label: &'a str,
+    hint: &'a str,
+    value: &'a str,
+    on: impl Fn(String) -> Message + 'a,
+    pick: Message,
+    id: &'static str,
+) -> El<'a> {
+    row![
+        field(label, hint, value, on).width(Length::Fill),
+        container(
+            button(title("Browse", 13.0))
+                .padding([9, 14])
+                .style(theme::secondary_button)
+                .on_press(pick),
+        )
+        .id(Id::new(id)),
+    ]
+    .spacing(8)
+    .align_y(Alignment::End)
+    .into()
+}
+
+/// A form, which is scrolled, over the bar of its buttons, which is
+/// not: what runs it is in view wherever the form is.
+fn form<'a>(parts: Column<'a, Message>, bar: El<'a>) -> El<'a> {
+    column![
+        scrollable(parts.width(Length::Fill))
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .style(theme::subtle_scrollable),
+        strong_rule(),
+        container(bar)
+            .padding([14.0, SIDE])
+            .width(Length::Fill)
+            .style(theme::composer),
+    ]
+    .into()
 }
 
 /// Inline metadata items separated by middots (`·`), without boxes or pills.
@@ -396,12 +462,11 @@ fn grid_view<'a>(grid: &'a work::Grid, pressed: Option<(u64, usize)>) -> El<'a> 
             (false, false) => container::Style::default(),
         };
         let mut line = row![
-            container(
-                text(left)
-                    .font(theme::MONO)
-                    .size(11)
-                    .style(theme::muted_text)
-            )
+            container(text(left).font(theme::MONO).size(11).style(if marked {
+                theme::secondary_text
+            } else {
+                theme::muted_text
+            }))
             .width(Length::Fixed(GUTTER))
             .height(Length::Fixed(LINE))
             .align_y(Alignment::Center)
@@ -1977,264 +2042,20 @@ impl App {
     }
 
     fn view_index(&self) -> El<'_> {
-        let Some(dir) = self.target().filter(|t| t.is_dir()) else {
+        if !self.target().is_some_and(|t| t.is_dir()) {
             return need_target_card(
                 "Index a directory",
-                "Select or open a directory in the sidebar to build or refresh its local vector index.",
+                "Select or open a directory in the sidebar to build or refresh its local vector \
+                 index.",
                 true,
             );
-        };
+        }
         let i = &self.indexing;
         let can_run = !self.busy();
-        let can_stop = self.stop.is_some();
 
-        let mut model_col = column![text("Embedding Model").size(15)].spacing(12);
-        if let Some(line) = self.origin.line() {
-            model_col = model_col.push(
-                container(text(line).size(12))
-                    .padding([8, 10])
-                    .width(Length::Fill)
-                    .style(|t| theme::status_banner(t, BannerKind::Neutral))
-                    .id(Id::new("model-origin")),
-            );
-        }
-        let model_card = container(
-            model_col
-                .push(
-                    row![
-                        field(
-                            "GGUF model file",
-                            "/path/to/model.gguf",
-                            &i.model,
-                            Message::Model
-                        )
-                        .width(Length::Fill),
-                        button(
-                            row![
-                                icon(Icon::Folder, 14.0, Tone::Secondary),
-                                text("Browse").size(13),
-                            ]
-                            .spacing(7)
-                            .align_y(Alignment::Center),
-                        )
-                        .padding([9, 14])
-                        .style(theme::secondary_button)
-                        .on_press(Message::PickModel),
-                    ]
-                    .spacing(10)
-                    .align_y(Alignment::End),
-                )
-                .push(
-                    row![
-                        field(
-                            "Projector of a model of images (optional)",
-                            "/path/to/mmproj.gguf",
-                            &i.projector,
-                            Message::Projector
-                        )
-                        .width(Length::Fill),
-                        button(
-                            row![
-                                icon(Icon::Folder, 14.0, Tone::Secondary),
-                                text("Browse").size(13),
-                            ]
-                            .spacing(7)
-                            .align_y(Alignment::Center),
-                        )
-                        .padding([9, 14])
-                        .style(theme::secondary_button)
-                        .on_press(Message::PickProjector),
-                    ]
-                    // the model of speech beside it, in an executable
-                    // that hears: neither is of the model of texts
-                    .extend(work::hears().then(|| {
-                        field(
-                            "Model of speech of whisper.cpp (optional)",
-                            "/path/to/ggml-model.bin",
-                            &i.speech_model,
-                            Message::SpeechModel,
-                        )
-                        .width(Length::Fill)
-                        .into()
-                    }))
-                    .extend(work::hears().then(|| {
-                        button(
-                            row![
-                                icon(Icon::Folder, 14.0, Tone::Secondary),
-                                text("Browse").size(13),
-                            ]
-                            .spacing(7)
-                            .align_y(Alignment::Center),
-                        )
-                        .padding([9, 14])
-                        .style(theme::secondary_button)
-                        .on_press(Message::PickSpeechModel)
-                        .into()
-                    }))
-                    .spacing(10)
-                    .align_y(Alignment::End),
-                )
-                .extend(
-                    media_note().map(|note| text(note).size(12).style(theme::muted_text).into()),
-                )
-                .push(
-                    row![
-                        field(
-                            "Document prefix",
-                            "search_document: ",
-                            &i.document_prefix,
-                            Message::DocumentPrefix
-                        )
-                        .width(Length::Fill),
-                        field(
-                            "Query prefix",
-                            "search_query: ",
-                            &i.query_prefix,
-                            Message::QueryPrefix
-                        )
-                        .width(Length::Fill),
-                    ]
-                    .spacing(12),
-                )
-                .push(self.device_gone.as_deref().map(device_gone))
-                .push(
-                    column![
-                        text("Computed on").size(12).style(theme::secondary_text),
-                        container(
-                            pick_list(
-                                self.devices.as_slice(),
-                                self.device().cloned(),
-                                Message::Device
-                            )
-                            .text_size(13)
-                            .padding([8, 10])
-                            .width(Length::Fill)
-                        )
-                        .id(Id::new("device")),
-                        text(
-                            "The device that indexes this directory and embeds the questions \
-                             asked of it, of those the engine of this program computes on."
-                        )
-                        .size(11)
-                        .style(theme::muted_text),
-                    ]
-                    .spacing(5),
-                ),
-        )
-        .padding(18)
-        .width(Length::Fill)
-        .style(theme::card);
+        let mut parts = column![page_header("Index Directory", None, None)];
 
-        let chunk_card = container(
-            column![
-                text("Chunking & Storage").size(15),
-                row![
-                    field("Lines per chunk", "40", &i.lines, Message::Lines).width(140),
-                    field("Bytes per chunk", "1500", &i.bytes, Message::Bytes).width(140),
-                    space().width(Length::Fill),
-                ]
-                .spacing(12),
-                row![
-                    check("Keep text", i.store, Message::Store),
-                    check("Groups", i.groups, Message::Groups),
-                    check("8-bit integers", i.integers, Message::Integers),
-                ]
-                .spacing(20),
-            ]
-            .spacing(12),
-        )
-        .padding(18)
-        .width(Length::Fill)
-        .style(theme::card);
-
-        let actions = row![
-            button(
-                row![
-                    icon(
-                        Icon::Play,
-                        14.0,
-                        if can_run { Tone::OnAccent } else { Tone::Muted }
-                    ),
-                    text("Index directory").size(13),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding([10, 16])
-            .style(theme::accent_button)
-            .on_press_maybe(can_run.then_some(Message::RunIndex)),
-            button(
-                row![
-                    icon(
-                        Icon::Stop,
-                        14.0,
-                        if can_stop {
-                            Tone::Secondary
-                        } else {
-                            Tone::Muted
-                        }
-                    ),
-                    text("Stop").size(13),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding([10, 16])
-            .style(theme::secondary_button)
-            .on_press_maybe(self.stop.as_ref().map(|_| Message::StopIndex)),
-        ]
-        .spacing(10);
-
-        let mut content = column![
-            page_header(
-                Icon::Index,
-                "Index Directory",
-                dir.display().to_string(),
-                None
-            ),
-            model_card,
-            chunk_card,
-            actions,
-        ]
-        .spacing(14)
-        .max_width(820)
-        .width(Length::Fill);
-
-        if let Some(p) = self.progress {
-            content = content.push(
-                container(
-                    column![
-                        row![
-                            text("Indexing in progress").size(13),
-                            space().width(Length::Fill),
-                            text(match p.transcribed_ms {
-                                0 => format!(
-                                    "{} / {} files  ·  {} chunks",
-                                    p.files_done, p.files, p.embedded
-                                ),
-                                // it goes on while a long recording
-                                // is heard, where the others stay
-                                heard => format!(
-                                    "{} / {} files  ·  {} chunks  ·  {} heard",
-                                    p.files_done,
-                                    p.files,
-                                    p.embedded,
-                                    work::clock(heard)
-                                ),
-                            })
-                            .size(12)
-                            .style(theme::secondary_text),
-                        ],
-                        progress_bar(0.0..=p.files.max(1) as f32, p.files_done as f32),
-                    ]
-                    .spacing(8),
-                )
-                .padding(16)
-                .width(Length::Fill)
-                .style(theme::card),
-            );
-        }
-
+        // what the last run said, before the inputs of the next one
         if let Some(ran) = &self.summary {
             let mut said = column![].spacing(6);
             for sentence in ran.sentences() {
@@ -2259,294 +2080,361 @@ impl App {
                     )
                     .push(unread_list(tracks, "index-incomplete"));
             }
-            content = content.push(
-                container(said)
-                    .padding([12, 16])
-                    .width(Length::Fill)
-                    .style(theme::card)
-                    .id(Id::new("index-summary")),
-            );
+            parts = parts.push(section(
+                "Last run",
+                container(said).id(Id::new("index-summary")),
+            ));
         }
 
-        scrollable(
-            container(content)
-                .padding(24)
-                .width(Length::Fill)
-                .center_x(Length::Fill),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .style(theme::subtle_scrollable)
-        .into()
-    }
-
-    fn view_browser(&self) -> El<'_> {
-        let Some(target) = self.target() else {
-            return need_target_card(
-                "Browse an index",
-                "Open a directory or an .aildb file to verify integrity and inspect stored records.",
-                false,
-            );
-        };
-        let b = &self.browsed;
-        let selected = self.record.and_then(|i| b.records.get(i));
-        let can_prev = !self.busy() && b.first > 0;
-        let can_next = !self.busy() && b.first + b.records.len() < b.total;
-
-        let controls = row![
-            button(
+        let model = column![]
+            .push(self.origin.line().map(|line| {
+                container(
+                    text(line)
+                        .size(13)
+                        .line_height(1.4)
+                        .style(theme::secondary_text),
+                )
+                .id(Id::new("model-origin"))
+            }))
+            .push(file_field(
+                "GGUF model file",
+                "/path/to/model.gguf",
+                &i.model,
+                Message::Model,
+                Message::PickModel,
+                "pick-model",
+            ))
+            .push(file_field(
+                "Projector of a model of images (optional)",
+                "/path/to/mmproj.gguf",
+                &i.projector,
+                Message::Projector,
+                Message::PickProjector,
+                "pick-projector",
+            ))
+            // the model of speech is of an executable that hears:
+            // neither it nor the projector is of the model of texts
+            .push(work::hears().then(|| {
+                file_field(
+                    "Model of speech of whisper.cpp (optional)",
+                    "/path/to/ggml-model.bin",
+                    &i.speech_model,
+                    Message::SpeechModel,
+                    Message::PickSpeechModel,
+                    "pick-speech-model",
+                )
+            }))
+            .push(media_note().map(|note| {
+                text(note)
+                    .size(12)
+                    .line_height(1.4)
+                    .style(theme::muted_text)
+            }))
+            .push(
                 row![
-                    icon(Icon::Refresh, 14.0, Tone::Secondary),
-                    text("Check file").size(13),
+                    field(
+                        "Document prefix",
+                        "search_document: ",
+                        &i.document_prefix,
+                        Message::DocumentPrefix
+                    )
+                    .width(Length::Fill),
+                    field(
+                        "Query prefix",
+                        "search_query: ",
+                        &i.query_prefix,
+                        Message::QueryPrefix
+                    )
+                    .width(Length::Fill),
                 ]
-                .spacing(7)
-                .align_y(Alignment::Center),
+                .spacing(8),
             )
-            .padding([8, 12])
-            .style(theme::secondary_button)
-            .on_press_maybe((!self.busy()).then_some(Message::Browse)),
-            text(match b.records.len() {
-                0 => String::new(),
-                n => format!("{}–{} of {}", b.first + 1, b.first + n, b.total),
-            })
-            .size(12)
-            .style(theme::secondary_text),
-            icon_btn(
-                Icon::ChevronLeft,
-                15.0,
-                if can_prev {
-                    Tone::Secondary
-                } else {
-                    Tone::Muted
-                },
-                "Previous page",
-                "page-prev",
-                false,
-                can_prev.then_some(Message::BrowsePage(false)),
-            ),
-            icon_btn(
-                Icon::ChevronRight,
-                15.0,
-                if can_next {
-                    Tone::Secondary
-                } else {
-                    Tone::Muted
-                },
-                "Next page",
-                "page-next",
-                false,
-                can_next.then_some(Message::BrowsePage(true)),
-            ),
+            .spacing(14);
+
+        let device = column![]
+            .push(self.device_gone.as_deref().map(device_gone))
+            .push(
+                container(
+                    pick_list(
+                        self.devices.as_slice(),
+                        self.device().cloned(),
+                        Message::Device,
+                    )
+                    .text_size(14)
+                    .padding([8, 11])
+                    .width(Length::Fill)
+                    .style(theme::choice)
+                    .menu_style(theme::choice_menu),
+                )
+                .id(Id::new("device")),
+            )
+            .push(
+                text(
+                    "The device that indexes this directory and embeds the questions asked of \
+                     it, of those the engine of this program computes on.",
+                )
+                .size(12)
+                .line_height(1.4)
+                .style(theme::muted_text),
+            )
+            .spacing(7);
+
+        let chunks = column![
+            row![
+                field("Lines per chunk", "40", &i.lines, Message::Lines).width(150),
+                field("Bytes per chunk", "1500", &i.bytes, Message::Bytes).width(150),
+            ]
+            .spacing(8),
+            row![
+                check("Keep text", i.store, Message::Store),
+                check("Groups", i.groups, Message::Groups),
+                check("8-bit integers", i.integers, Message::Integers),
+            ]
+            .spacing(24),
+        ]
+        .spacing(16);
+
+        parts = parts
+            .push(section("Embedding model", model))
+            .push(section("Computed on", device))
+            .push(section("Chunking and storage", chunks));
+
+        let mut bar = row![
+            button(title("Index directory", 14.0))
+                .padding([9, 16])
+                .style(theme::accent_button)
+                .on_press_maybe(can_run.then_some(Message::RunIndex)),
+            button(title("Stop", 14.0))
+                .padding([9, 16])
+                .style(theme::secondary_button)
+                .on_press_maybe(self.stop.as_ref().map(|_| Message::StopIndex)),
         ]
         .spacing(8)
         .align_y(Alignment::Center);
 
-        let mut records_col = column![].spacing(4);
-        for (i, r) in b.records.iter().enumerate() {
-            let active = self.record == Some(i);
-            records_col = records_col.push(
-                button(
-                    row![
-                        text(format!("{:>4}", r.rank))
-                            .font(theme::MONO)
-                            .size(12)
-                            .style(if active {
-                                theme::accent_text
-                            } else {
-                                theme::muted_text
-                            }),
-                        text(r.name.as_str())
-                            .font(theme::MONO)
-                            .size(13)
-                            .wrapping(text::Wrapping::None)
-                            .width(Length::Fill),
-                    ]
-                    .spacing(10)
-                    .align_y(Alignment::Center),
-                )
-                .padding([8, 10])
-                .width(Length::Fill)
-                .style(theme::nav_item(active))
-                .on_press(Message::SelectRecord(i)),
+        // how far a run is, beside the button that stops it
+        if let Some(p) = self.progress {
+            let done = match p.transcribed_ms {
+                0 => format!(
+                    "{} / {} files  \u{b7}  {} chunks",
+                    p.files_done, p.files, p.embedded
+                ),
+                // it goes on while a long recording is heard, where
+                // the others stay
+                heard => format!(
+                    "{} / {} files  \u{b7}  {} chunks  \u{b7}  {} heard",
+                    p.files_done,
+                    p.files,
+                    p.embedded,
+                    work::clock(heard)
+                ),
+            };
+            bar = bar.push(space().width(8)).push(
+                column![
+                    text(done).size(13).style(theme::secondary_text),
+                    progress_bar(0.0..=p.files.max(1) as f32, p.files_done as f32)
+                        .girth(4)
+                        .style(theme::progress),
+                ]
+                .spacing(7)
+                .width(Length::Fill),
             );
         }
+        form(parts, bar.into())
+    }
 
-        let mut page = column![page_header(
-            Icon::List,
-            "Index Browser",
-            target.display().to_string(),
-            Some(controls.into()),
-        )]
-        .spacing(14)
-        .height(Length::Fill)
-        .width(Length::Fill);
+    fn view_browser(&self) -> El<'_> {
+        if self.target().is_none() {
+            return need_target_card(
+                "Browse an index",
+                "Open a directory or an .aildb file to verify integrity and inspect stored \
+                 records.",
+                false,
+            );
+        }
+        let b = &self.browsed;
+        let selected = self.record.and_then(|i| b.records.get(i));
+        let can_prev = !self.busy() && b.first > 0;
+        let can_next = !self.busy() && b.first + b.records.len() < b.total;
+        let turn = |kind: Icon, tip, id: &'static str, can: bool, next: bool| {
+            let tone = if can { Tone::Secondary } else { Tone::Muted };
+            let msg = can.then_some(Message::BrowsePage(next));
+            icon_btn(kind, 15.0, tone, tip, id, false, msg)
+        };
 
-        if !b.report.is_empty() {
-            page = page.push(stats_grid(&b.report));
+        let controls = row![
+            button(face(
+                Icon::Refresh,
+                if self.busy() {
+                    Tone::Muted
+                } else {
+                    Tone::Secondary
+                },
+                "Check file"
+            ))
+            .padding([7, 12])
+            .style(theme::secondary_button)
+            .on_press_maybe((!self.busy()).then_some(Message::Browse)),
+            space().width(4),
+            text(match b.records.len() {
+                0 => String::new(),
+                n => format!("{}\u{2013}{} of {}", b.first + 1, b.first + n, b.total),
+            })
+            .size(13)
+            .style(theme::secondary_text),
+            turn(
+                Icon::ChevronLeft,
+                "Previous page",
+                "page-prev",
+                can_prev,
+                false
+            ),
+            turn(Icon::ChevronRight, "Next page", "page-next", can_next, true),
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center);
+
+        let mut records = column![];
+        for (i, r) in b.records.iter().enumerate() {
+            let active = self.record == Some(i);
+            records = records
+                .push(
+                    button(
+                        row![
+                            text(r.rank.to_string())
+                                .font(theme::MONO)
+                                .size(13)
+                                .style(if active {
+                                    theme::accent_text
+                                } else {
+                                    theme::muted_text
+                                })
+                                .align_x(Alignment::End)
+                                .width(32),
+                            text(r.name.as_str())
+                                .font(theme::MONO)
+                                .size(13)
+                                .wrapping(text::Wrapping::None)
+                                .width(Length::Fill),
+                        ]
+                        .spacing(14),
+                    )
+                    .padding(Padding {
+                        top: 10.0,
+                        right: SIDE,
+                        bottom: 10.0,
+                        left: 8.0,
+                    })
+                    .clip(true)
+                    .width(Length::Fill)
+                    .style(theme::result_row(active))
+                    .on_press(Message::SelectRecord(i)),
+                )
+                .push(h_rule());
         }
 
-        page = page.push(
+        let stats: El = match b.report.is_empty() {
+            true => space().into(),
+            false => stats_grid(&b.report),
+        };
+        column![
+            page_header("Index Browser", None, Some(controls.into())),
+            stats,
+            strong_rule(),
             row![
-                container(
-                    scrollable(records_col)
-                        .height(Length::Fill)
-                        .style(theme::subtle_scrollable)
-                )
-                .padding(10)
-                .width(Length::FillPortion(2))
-                .height(Length::Fill)
-                .style(theme::card),
+                scrollable(records)
+                    .width(Length::FillPortion(2))
+                    .height(Length::Fill)
+                    .style(theme::subtle_scrollable),
+                v_rule(),
                 container(document_preview(selected, false, false, None, self.read()))
                     .width(Length::FillPortion(3))
                     .height(Length::Fill),
             ]
-            .spacing(12)
             .height(Length::Fill),
-        );
-
-        container(page)
-            .padding(20)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+        ]
+        .into()
     }
 
     fn view_build(&self) -> El<'_> {
         let b = &self.building;
         let can_run = !self.busy();
 
-        let form = container(
-            column![
-                row![
-                    field(
-                        "Records (JSON Lines)",
-                        "/path/to/records.jsonl",
-                        &b.records,
-                        Message::BuildRecords
-                    )
-                    .width(Length::Fill),
-                    icon_btn(
-                        Icon::Folder,
-                        15.0,
-                        Tone::Secondary,
-                        "Choose records file",
-                        "pick-build-records",
-                        false,
-                        Some(Message::PickBuildRecords),
-                    ),
-                ]
-                .spacing(8)
-                .align_y(Alignment::End),
-                row![
-                    field(
-                        "Vectors (optional binary32 file)",
-                        "/path/to/vectors.f32",
-                        &b.vectors,
-                        Message::BuildVectors
-                    )
-                    .width(Length::Fill),
-                    icon_btn(
-                        Icon::Folder,
-                        15.0,
-                        Tone::Secondary,
-                        "Choose vectors file",
-                        "pick-build-vectors",
-                        false,
-                        Some(Message::PickBuildVectors),
-                    ),
-                ]
-                .spacing(8)
-                .align_y(Alignment::End),
-                row![
-                    field(
-                        "Output index file",
-                        "/path/to/index.aildb",
-                        &b.out,
-                        Message::BuildOut
-                    )
-                    .width(Length::Fill),
-                    icon_btn(
-                        Icon::FilePlus,
-                        15.0,
-                        Tone::Secondary,
-                        "Choose output path",
-                        "pick-build-out",
-                        false,
-                        Some(Message::PickBuildOut),
-                    ),
-                ]
-                .spacing(8)
-                .align_y(Alignment::End),
-                row![
-                    field(
-                        "Dimension",
-                        "from records",
-                        &b.dimension,
-                        Message::BuildDimension
-                    )
-                    .width(160),
-                    column![
-                        text("Measure").size(12).style(theme::secondary_text),
-                        pick_list(MEASURES, Some(b.measure), Message::BuildMeasure)
-                            .padding([8, 10]),
-                    ]
-                    .spacing(5),
-                    space().width(Length::Fill),
-                ]
-                .spacing(14)
-                .align_y(Alignment::End),
-                row![
-                    check("8-bit integers", b.integers, Message::BuildIntegers),
-                    check("Groups", b.groups, Message::BuildGroups),
-                ]
-                .spacing(20),
-            ]
-            .spacing(14),
-        )
-        .padding(20)
-        .width(Length::Fill)
-        .style(theme::card);
-
-        let action = button(
+        let read = column![
+            file_field(
+                "Records (JSON Lines)",
+                "/path/to/records.jsonl",
+                &b.records,
+                Message::BuildRecords,
+                Message::PickBuildRecords,
+                "pick-build-records",
+            ),
+            file_field(
+                "Vectors (optional binary32 file)",
+                "/path/to/vectors.f32",
+                &b.vectors,
+                Message::BuildVectors,
+                Message::PickBuildVectors,
+                "pick-build-vectors",
+            ),
+        ]
+        .spacing(14);
+        let written = file_field(
+            "Output index file",
+            "/path/to/index.aildb",
+            &b.out,
+            Message::BuildOut,
+            Message::PickBuildOut,
+            "pick-build-out",
+        );
+        let vectors = column![
             row![
-                icon(
-                    Icon::Hammer,
-                    15.0,
-                    if can_run { Tone::OnAccent } else { Tone::Muted }
-                ),
-                text("Build index").size(13),
+                field(
+                    "Dimension",
+                    "from records",
+                    &b.dimension,
+                    Message::BuildDimension
+                )
+                .width(150),
+                column![
+                    text("Measure").size(13).style(theme::secondary_text),
+                    pick_list(MEASURES, Some(b.measure), Message::BuildMeasure)
+                        .text_size(14)
+                        .padding([8, 11])
+                        .width(150)
+                        .style(theme::choice)
+                        .menu_style(theme::choice_menu),
+                ]
+                .spacing(6),
             ]
             .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .padding([10, 18])
-        .style(theme::accent_button)
-        .on_press_maybe(can_run.then_some(Message::RunBuild));
+            .align_y(Alignment::End),
+            row![
+                check("8-bit integers", b.integers, Message::BuildIntegers),
+                check("Groups", b.groups, Message::BuildGroups),
+            ]
+            .spacing(24),
+        ]
+        .spacing(16);
 
-        let content = column![
+        let parts = column![
             page_header(
-                Icon::Hammer,
                 "Build Index",
-                "Compile a portable .aildb file from JSON Lines records and vectors.".to_string(),
+                Some(
+                    "Compile a portable .aildb file from JSON Lines records and vectors."
+                        .to_string()
+                ),
                 None
             ),
-            form,
-            action,
-        ]
-        .spacing(14)
-        .max_width(780)
-        .width(Length::Fill);
-
-        scrollable(
-            container(content)
-                .padding(24)
-                .width(Length::Fill)
-                .center_x(Length::Fill),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .style(theme::subtle_scrollable)
-        .into()
+            section("What is read", read),
+            section("What is written", written),
+            section("Vectors", vectors),
+        ];
+        let bar = button(title("Build index", 14.0))
+            .padding([9, 16])
+            .style(theme::accent_button)
+            .on_press_maybe(can_run.then_some(Message::RunBuild));
+        form(parts, bar.into())
     }
 
     fn view_mcp(&self) -> El<'_> {
@@ -2558,92 +2446,66 @@ impl App {
             );
         };
 
-        let mut content = column![page_header(
-            Icon::Plug,
+        let mut parts = column![page_header(
             "MCP Integration",
-            format!("Connect AI clients to {} via aildb mcp.", target.display()),
+            Some(format!(
+                "Connect AI clients to {} via aildb mcp.",
+                target.display()
+            )),
             None
         )]
-        .spacing(14)
-        .max_width(820)
         .width(Length::Fill);
 
         if !self.engine_found() {
-            content = content.push(
-                container(
-                    row![
-                        icon(Icon::Alert, 14.0, Tone::Danger),
-                        text(
-                            "No command aildb is beside this program or in a directory of \
-                             PATH. The lines below name it, and a client that is given them \
-                             does not find it until aildb is installed there: the installer \
-                             of aildb puts it beside this program."
-                        )
-                        .size(12),
-                    ]
-                    .spacing(8)
-                    .align_y(Alignment::Center),
-                )
-                .padding([10, 14])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Danger))
+            parts = parts.push(
+                container(notice(
+                    "No command aildb is beside this program or in a directory of PATH. The \
+                     lines below name it, and a client that is given them does not find it \
+                     until aildb is installed there: the installer of aildb puts it beside \
+                     this program.",
+                    BannerKind::Danger,
+                ))
+                .padding(Padding {
+                    top: 0.0,
+                    right: SIDE,
+                    bottom: 16.0,
+                    left: SIDE,
+                })
                 .id(Id::new("no-engine")),
             );
         }
 
-        for (i, (title, what)) in self.exports().into_iter().enumerate() {
+        for (i, (name, what)) in self.exports().into_iter().enumerate() {
             let copied = self.copied == Some(i);
+            let (kind, tone, said) = match copied {
+                true => (Icon::Check, Tone::Accent, "Copied"),
+                false => (Icon::Copy, Tone::Secondary, "Copy"),
+            };
             let copy_btn = container(
-                button(
-                    row![
-                        icon(
-                            if copied { Icon::Check } else { Icon::Copy },
-                            14.0,
-                            if copied {
-                                Tone::Success
-                            } else {
-                                Tone::Secondary
-                            }
-                        ),
-                        text(if copied { "Copied" } else { "Copy" }).size(12),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                )
-                .padding([6, 11])
-                .style(theme::toggle_button(copied))
-                .on_press(Message::Copy(i)),
+                button(face(kind, tone, said))
+                    .padding([6, 11])
+                    .style(theme::toggle_button(copied))
+                    .on_press(Message::Copy(i)),
             )
             .id(Id::from(format!("copy-{i}")));
-
-            content = content.push(
-                container(
-                    column![
-                        row![text(title).size(14), space().width(Length::Fill), copy_btn,]
-                            .align_y(Alignment::Center),
-                        container(text(what).font(theme::MONO).size(13).line_height(1.4))
-                            .padding(12)
-                            .width(Length::Fill)
-                            .style(theme::code_block),
-                    ]
-                    .spacing(10),
-                )
-                .padding(16)
-                .width(Length::Fill)
-                .style(theme::card),
-            );
+            parts = parts.push(section(
+                name,
+                row![
+                    container(text(what).font(theme::MONO).size(13).line_height(1.45))
+                        .padding([10, 12])
+                        .width(Length::Fill)
+                        .style(theme::code_block),
+                    copy_btn,
+                ]
+                .spacing(12),
+            ));
         }
 
-        scrollable(
-            container(content)
-                .padding(24)
-                .width(Length::Fill)
-                .center_x(Length::Fill),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .style(theme::subtle_scrollable)
-        .into()
+        scrollable(parts)
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .style(theme::subtle_scrollable)
+            .into()
     }
 }
 
