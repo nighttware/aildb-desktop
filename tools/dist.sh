@@ -203,21 +203,8 @@ case $system in
 	windows)
 		mkdir -p "$dist/pack/msi"
 		wxs="$dist/pack/msi/aildb-installer.wxs"
-		payload_lines=""
-		for archive in "$top/$dist/src/payloads"/*.tar.gz; do
-			[ -f "$archive" ] || continue
-			base=$(basename "$archive" .tar.gz)
-			win_archive=$(cygpath -w "$archive")
-			payload_lines="${payload_lines}            <File Id=\"Payload_${base}\" Source=\"${win_archive}\" KeyPath=\"no\" />
-"
-		done
-		while IFS= read -r line; do
-			if [ "$line" = "<!-- PAYLOAD_FILES -->" ]; then
-				printf '%s' "$payload_lines"
-			else
-				printf '%s\n' "$line"
-			fi
-		done < "$src/installer/windows/aildb-installer.wxs" > "$wxs"
+		sh "$top/tools/wxs.sh" "$src/installer/windows/aildb-installer.wxs" \
+			"$top/$dist/src/payloads" > "$wxs"
 		wix build -arch x64 \
 			-d "Version=$version" \
 			-d "AssetsDir=$(cygpath -w "$src/installer/assets")" \

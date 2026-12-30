@@ -57,3 +57,60 @@ fn msi_wxs_allows_relaunch_and_records_cleanup_metadata() {
     assert!(wxs.contains("NOT UPGRADINGPRODUCTCODE"));
     assert!(wxs.contains("UILevel &gt; 2"));
 }
+
+/// Runs `tools/wxs.sh` for `template` and the directory `payloads`.
+fn wxs(template: &Path, payloads: &Path) -> std::process::Output {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("tools")
+        .join("wxs.sh");
+    // the shell of Windows takes a path with the slashes of its own
+    let slashes = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    std::process::Command::new("sh")
+        .args([slashes(&script), slashes(template), slashes(payloads)])
+        .output()
+        .expect("sh is run")
+}
+
+#[test]
+fn the_source_of_the_msi_has_each_payload_whatever_its_line_endings() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let payloads = dir.path().join("payloads");
+    std::fs::create_dir(&payloads).expect("a directory");
+    let written = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("windows")
+            .join("aildb-installer.wxs"),
+    )
+    .expect("aildb-installer.wxs is readable");
+    let unix = written.replace("\r\n", "\n");
+    let template = dir.path().join("template.wxs");
+
+    // no archive: it is no installer
+    std::fs::write(&template, &unix).expect("a file");
+    assert!(!wxs(&template, &payloads).status.success());
+
+    for variant in ["cpu", "vulkan"] {
+        std::fs::write(payloads.join(format!("{variant}.tar.gz")), "x").expect("a file");
+    }
+    // as the checkout has it, and with the endings of each system
+    for text in [written, unix.clone(), unix.replace('\n', "\r\n")] {
+        std::fs::write(&template, text).expect("a file");
+        let ran = wxs(&template, &payloads);
+        let error = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{error}");
+        let made = String::from_utf8_lossy(&ran.stdout);
+        for variant in ["cpu", "vulkan"] {
+            assert!(
+                made.contains(&format!("<File Id=\"Payload_{variant}\"")),
+                "no {variant} in {made}"
+            );
+        }
+        assert!(!made.contains("PAYLOAD_FILES"));
+        assert!(made.trim_end().ends_with("</Wix>"));
+    }
+
+    // no line for them: neither is that
+    std::fs::write(&template, unix.replace("<!-- PAYLOAD_FILES -->", "")).expect("a file");
+    assert!(!wxs(&template, &payloads).status.success());
+}

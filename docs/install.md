@@ -1433,7 +1433,8 @@ the revisions, how it was built and with which features. Then the installer is b
 puts into it (or on Windows with `AILDB_EXTERNAL_PAYLOAD_DIR`, which
 records their lengths and SHA-256 digests so the MSI can ship them
 beside `aildb-installer.exe` and verify them before probing or
-unpacking).
+unpacking). `tools/wxs.sh` writes those archives into the source of
+the MSI, and fails where there is none or no line for them.
 
 | System | `VARIANTS` unless named | The installer |
 |---|---|---|

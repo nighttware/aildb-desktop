@@ -658,3 +658,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The light over a word is read at every step in the light palette
   too (2026-12-30; `tests/theme.rs`;
   [page](../.agents/knowledge/architecture/window.md)).
+- [x] The MSI has the payloads of the processor and of Vulkan
+  (2026-12-30): it was built without them on the runner of Windows,
+  whose checkout has other line endings, and what it installed had no
+  variant but `cuda` (`tools/wxs.sh`,
+  `installer/tests/windows_msi.rs`;
+  [page](../.agents/knowledge/architecture/installer.md)).
