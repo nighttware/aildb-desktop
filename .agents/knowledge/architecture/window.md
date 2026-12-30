@@ -236,10 +236,15 @@ the executable of aildb, and holds here. It waits for review.
   `window::Event::FileDropped` for PNG and JPEG files while on
   `Tab::Search`. Attaching a picture clears typed words and typing
   clears an attached picture so queries stay mutually exclusive,
-  matching `aildb search --image`. Query thumbnails are decoded off
-  the UI thread via `work::query_picture` (bounded by `MAX_PICTURE`
-  and resized to `THUMB` = 96px) and pruned alongside result
-  thumbnails when sessions clear or targets close. Rejected:
+  matching `aildb search --image`. Query pictures are versioned by a
+  monotonic attachment id (`work::QueryPicture`): each attachment
+  reads its bytes and decodes its thumbnail off the UI thread via
+  `work::load_query_picture` (bounded by `MAX_PICTURE` and resized to
+  `THUMB` = 96px), caching the thumbnail by attachment id and
+  submitting the captured bytes when available so reusing or
+  overwriting a filename across turns never mixes previews or query
+  bytes, and pruning thumbnails alongside result thumbnails when
+  sessions clear or targets close. Rejected:
   combining text and picture in one query before multimodal prompt
   scoring is evaluated. Waits for review.
 - **Application and installer icon on Windows** (2026-12-29).

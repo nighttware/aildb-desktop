@@ -76,7 +76,7 @@ pub enum TurnOutcome {
 pub struct Turn {
     pub query: String,
     /// The picture searched for, if this turn was a search by picture.
-    pub image: Option<PathBuf>,
+    pub image: Option<work::QueryPicture>,
     /// What was asked beside the words, as `Asked::set` names it.
     pub set: Vec<(&'static str, String)>,
     /// Whether the records below the least score are shown too.
@@ -166,9 +166,12 @@ pub enum Message {
     PickSearchImage,
     PickedSearchImage(Option<PathBuf>),
     ClearSearchImage,
-    /// A query picture decoded as a small thumbnail, with the sequence
-    /// number of the attachment it was requested for.
-    QueryImageLoaded(u64, PathBuf, std::result::Result<work::Pixels, String>),
+    /// A query picture read and decoded as a small thumbnail, with the
+    /// attachment id it was requested for.
+    QueryImageLoaded(
+        u64,
+        std::result::Result<(std::sync::Arc<[u8]>, work::Pixels), String>,
+    ),
     /// A file dropped onto the window from the desktop.
     FileDropped(PathBuf),
     Limit(String),
@@ -354,10 +357,11 @@ pub struct App {
     /// pictures (has a projector).
     pub directory_images: bool,
     /// Small thumbnails decoded for query pictures attached to the
-    /// composer or shown in turns, pruned with `thumbs`.
-    query_thumbs: HashMap<PathBuf, iced::widget::image::Handle>,
-    /// Counted up whenever the attached query picture changes, so
-    /// late thumbnail decodes are ignored.
+    /// composer or shown in turns, keyed by attachment id and pruned
+    /// with `thumbs`.
+    query_thumbs: HashMap<u64, iced::widget::image::Handle>,
+    /// Monotonic id assigned to each attached query picture so two
+    /// attachments at the same path keep distinct thumbnails and bytes.
     query_image_seq: u64,
     /// Counted up whenever the index in view may be another: a target
     /// opened, a search done, which refreshes the index of a
@@ -681,19 +685,23 @@ impl App {
         self.thumbs.retain(|filed, _| used.contains(filed));
         self.thumbs_asked.retain(|filed| used.contains(filed));
 
-        let used_queries: std::collections::HashSet<&PathBuf> = self
+        let keep: std::collections::HashSet<u64> = self
             .asked
             .image
             .iter()
-            .chain(self.turns.iter().filter_map(|t| t.image.as_ref()))
+            .map(|p| p.id)
             .chain(
-                self.kept
-                    .values()
-                    .flat_map(|s| s.turns.iter().filter_map(|t| t.image.as_ref())),
+                self.turns
+                    .iter()
+                    .filter_map(|t| t.image.as_ref().map(|p| p.id)),
             )
+            .chain(self.kept.values().flat_map(|s| {
+                s.turns
+                    .iter()
+                    .filter_map(|t| t.image.as_ref().map(|p| p.id))
+            }))
             .collect();
-        let keep: std::collections::HashSet<PathBuf> = used_queries.into_iter().cloned().collect();
-        self.query_thumbs.retain(|path, _| keep.contains(path));
+        self.query_thumbs.retain(|id, _| keep.contains(id));
     }
 
     /// What the browser read of the index let go, since the index is
@@ -912,12 +920,12 @@ impl App {
         self.thumbs.get(&row.filed()?)
     }
 
-    /// The decoded thumbnail of a query picture, if it has been loaded.
-    pub fn query_thumb(&self, path: &Path) -> Option<&iced::widget::image::Handle> {
-        self.query_thumbs.get(path)
+    /// The decoded thumbnail of a query picture attachment, if loaded.
+    pub fn query_thumb(&self, id: u64) -> Option<&iced::widget::image::Handle> {
+        self.query_thumbs.get(&id)
     }
 
-    /// The current query picture attachment sequence, for tests.
+    /// The latest query picture attachment id, for tests.
     pub fn query_image_seq(&self) -> u64 {
         self.query_image_seq
     }
@@ -927,26 +935,22 @@ impl App {
         self.query_thumbs.len()
     }
 
-    /// Attach a picture file to the Search composer and decode its
-    /// thumbnail off the UI thread.
+    /// Attach a picture file to the Search composer, read its bytes
+    /// and decode its thumbnail off the UI thread under a fresh id.
     fn attach_search_image(&mut self, path: PathBuf) -> Task<Message> {
         self.asked.query.clear();
-        self.asked.image = Some(path.clone());
         self.query_image_seq += 1;
-        let seq = self.query_image_seq;
+        let id = self.query_image_seq;
+        self.asked.image = Some(work::QueryPicture::new(id, path.clone()));
         self.prune_thumbs();
-        if self.query_thumbs.contains_key(&path) {
-            return Task::none();
-        }
-        let read_path = path.clone();
         job(
-            move || Ok(work::query_picture(&read_path)),
+            move || Ok(work::load_query_picture(&path)),
             move |made| {
                 let outcome = match made {
                     Ok(res) => res,
                     Err(e) => Err(e),
                 };
-                Message::QueryImageLoaded(seq, path, outcome)
+                Message::QueryImageLoaded(id, outcome)
             },
         )
     }
@@ -1216,15 +1220,36 @@ impl App {
                 self.query_image_seq += 1;
                 self.prune_thumbs();
             }
-            Message::QueryImageLoaded(seq, path, outcome) => {
-                let needed = seq == self.query_image_seq
-                    || self.turns.iter().any(|t| t.image.as_ref() == Some(&path))
-                    || self
-                        .kept
-                        .values()
-                        .any(|s| s.turns.iter().any(|t| t.image.as_ref() == Some(&path)));
-                if needed && let Ok(pixels) = outcome {
-                    self.query_thumbs.insert(path, handle(&pixels));
+            Message::QueryImageLoaded(id, outcome) => {
+                let mut needed = self.asked.image.as_ref().is_some_and(|p| p.id == id);
+                if !needed {
+                    needed = self
+                        .turns
+                        .iter()
+                        .any(|t| t.image.as_ref().is_some_and(|p| p.id == id))
+                        || self.kept.values().any(|s| {
+                            s.turns
+                                .iter()
+                                .any(|t| t.image.as_ref().is_some_and(|p| p.id == id))
+                        });
+                }
+                if needed && let Ok((bytes, pixels)) = outcome {
+                    self.query_thumbs.insert(id, handle(&pixels));
+                    if let Some(pic) = self.asked.image.as_mut().filter(|p| p.id == id) {
+                        pic.bytes = Some(std::sync::Arc::clone(&bytes));
+                    }
+                    for turn in &mut self.turns {
+                        if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
+                            pic.bytes = Some(std::sync::Arc::clone(&bytes));
+                        }
+                    }
+                    for session in self.kept.values_mut() {
+                        for turn in &mut session.turns {
+                            if let Some(pic) = turn.image.as_mut().filter(|p| p.id == id) {
+                                pic.bytes = Some(std::sync::Arc::clone(&bytes));
+                            }
+                        }
+                    }
                 }
             }
             Message::FileDropped(path) => {

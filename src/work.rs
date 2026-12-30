@@ -821,6 +821,35 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
     })
 }
 
+/// A picture attached to a search, with a version number unique to
+/// this attachment so overwriting the file on disk never mixes the
+/// thumbnail or bytes of one attachment with another.
+#[derive(Clone, Debug)]
+pub struct QueryPicture {
+    pub id: u64,
+    pub path: PathBuf,
+    /// The bytes read when this attachment was loaded, if ready;
+    /// once present, `search_directory` embeds these exact bytes
+    /// rather than re-reading `path`.
+    pub bytes: Option<Arc<[u8]>>,
+}
+
+impl QueryPicture {
+    pub fn new(id: u64, path: PathBuf) -> Self {
+        Self {
+            id,
+            path,
+            bytes: None,
+        }
+    }
+}
+
+impl PartialEq for QueryPicture {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.path == other.path
+    }
+}
+
 /// What a search is asked for, as the window has it in its inputs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Asked {
@@ -828,7 +857,7 @@ pub struct Asked {
     pub query: String,
     /// A picture of PNG or of JPEG to search by, for an indexed
     /// directory whose model embeds pictures.
-    pub image: Option<PathBuf>,
+    pub image: Option<QueryPicture>,
     pub limit: String,
     /// Filters with spaces between them.
     pub filters: String,
@@ -1193,11 +1222,20 @@ pub fn directory_images(dir: &Path) -> bool {
     index::state::Config::decode(raw).is_ok_and(|c| c.images())
 }
 
+/// Read a query picture once (up to `MAX_PICTURE` bytes) and decode
+/// its 96-pixel thumbnail off the UI thread, returning both the exact
+/// bytes to embed and the thumbnail so overwriting the file on disk
+/// later cannot mix previews with query vectors.
+pub fn load_query_picture(path: &Path) -> Result<(Arc<[u8]>, Pixels), String> {
+    let bytes = index::read_picture(path).map_err(said)?;
+    let thumb = pixels(&bytes, THUMB)?;
+    Ok((Arc::from(bytes), thumb))
+}
+
 /// A query picture made small for the composer and the turn bubble,
 /// read up to `MAX_PICTURE` bytes so oversized files are refused.
 pub fn query_picture(path: &Path) -> Result<Pixels, String> {
-    let bytes = index::read_picture(path).map_err(said)?;
-    pixels(&bytes, THUMB)
+    load_query_picture(path).map(|(_, thumb)| thumb)
 }
 
 /// The options of the engine for a device that was chosen, or for
@@ -1235,8 +1273,11 @@ pub fn search_directory_with(
     after_embed: impl FnOnce(),
 ) -> Result<Found, String> {
     let run = || -> Result<Found, Error> {
-        let picture = match &asked.image {
-            Some(path) => Some(index::read_picture(path)?),
+        let picture: Option<Arc<[u8]>> = match &asked.image {
+            Some(pic) => match &pic.bytes {
+                Some(bytes) => Some(Arc::clone(bytes)),
+                None => Some(Arc::from(index::read_picture(&pic.path)?)),
+            },
             None => {
                 if asked.query.trim().is_empty() {
                     return Err(Error::Usage("a search needs words or a picture".into()));
@@ -1286,8 +1327,8 @@ pub fn search_directory_with(
             }
         };
         let vector = match (&asked.image, &picture) {
-            (Some(path), Some(bytes)) => texts.query_image(bytes).map_err(|e| match e {
-                Error::Image(why) => Error::Image(format!("{}: {why}", path.display())),
+            (Some(pic), Some(bytes)) => texts.query_image(bytes).map_err(|e| match e {
+                Error::Image(why) => Error::Image(format!("{}: {why}", pic.path.display())),
                 other => other,
             })?,
             _ => texts.query(&asked.query)?,

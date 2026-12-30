@@ -101,12 +101,9 @@ fn search_by_picture_drawn() {
             Message::PickedSearchImage(Some(query.clone())),
         ],
     );
-    let seq = app.query_image_seq();
-    let thumb = work::query_picture(&query);
-    send(
-        &mut app,
-        [Message::QueryImageLoaded(seq, query.clone(), thumb)],
-    );
+    let id = app.query_image_seq();
+    let loaded = work::load_query_picture(&query);
+    send(&mut app, [Message::QueryImageLoaded(id, loaded)]);
 
     // composer shows the attached picture chip
     assert!(sim(&app).find("field_photo.png").is_ok());

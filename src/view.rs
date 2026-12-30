@@ -1577,13 +1577,14 @@ impl App {
 
         let mut box_col = column![].spacing(8);
 
-        if let Some(path) = &self.asked.image {
-            let label = path
+        if let Some(pic) = &self.asked.image {
+            let label = pic
+                .path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .map(str::to_string)
-                .unwrap_or_else(|| path.display().to_string());
-            let preview: El<'_> = match self.query_thumb(path) {
+                .unwrap_or_else(|| pic.path.display().to_string());
+            let preview: El<'_> = match self.query_thumb(pic.id) {
                 Some(h) => image(h.clone())
                     .width(Length::Fixed(36.0))
                     .height(Length::Fixed(36.0))
@@ -1676,13 +1677,14 @@ impl App {
     fn view_turn<'a>(&'a self, turn_idx: usize, turn: &'a Turn) -> El<'a> {
         // User prompt bubble (right-aligned)
         let prompt: El<'a> = match &turn.image {
-            Some(path) => {
-                let label = path
+            Some(pic) => {
+                let label = pic
+                    .path
                     .file_name()
                     .and_then(|n| n.to_str())
                     .map(str::to_string)
-                    .unwrap_or_else(|| path.display().to_string());
-                let preview: El<'a> = match self.query_thumb(path) {
+                    .unwrap_or_else(|| pic.path.display().to_string());
+                let preview: El<'a> = match self.query_thumb(pic.id) {
                     Some(h) => image(h.clone())
                         .width(Length::Fixed(56.0))
                         .height(Length::Fixed(56.0))
