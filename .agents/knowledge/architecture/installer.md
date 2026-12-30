@@ -861,6 +861,15 @@ follows was chosen on 2026-12-13 and waits for review.
   (keeps the large packed-PE heuristic) and a pure-MSI installer
   without `aildb-installer` (loses GPU probing, model selection and
   MCP setup). Not yet run on Windows. Waits for review.
+- **`tools/wxs.sh` writes the payloads into the source of the MSI, and
+  fails without them** (2026-12-30). In the run 52703356404 of
+  `release.yml`, the first that built the MSI, what it installed had
+  no variant but `cuda`: git writes the template with the line endings
+  of Windows there, and the line the payloads take the place of was
+  compared with its carriage return. The MSI was built without them
+  and nothing said so. Rejected: `eol=lf` in a `.gitattributes`, which
+  leaves the build silent when the line is not found for another
+  reason.
 - **The steps are a list at the left** (2026-12-30), where they were a
   line at the top whose six names, each with a shape, had the width of
   the window. A step that is done has a tick, the others their number.
