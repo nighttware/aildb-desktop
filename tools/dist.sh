@@ -84,6 +84,19 @@ sum() {
 	fi
 }
 
+# on Windows, whether each executable has the runtime of Visual C++ in
+# it (.cargo/config.toml): one that asks the system for it does not
+# start where nothing brought it
+own_runtime() {
+	[ "$system" = windows ] || return 0
+	for program in "$@"; do
+		if grep -aqiE 'vcruntime140|msvcp140' "$program"; then
+			echo "dist: $program asks for the runtime of Visual C++" >&2
+			exit 1
+		fi
+	done
+}
+
 dist=build/dist
 rm -rf "$dist/src" "$dist/out" "$dist/pack"
 mkdir -p "$dist/src/aildb-desktop" "$dist/src/payloads" "$dist/out" "$dist/pack"
@@ -134,6 +147,7 @@ for variant in $VARIANTS; do
 				cp "$dll" "$out/"
 			done
 		fi
+		own_runtime "$out/aildb-desktop$suffix" "$out/aildb$suffix"
 		built="$(rustc --version), on the machine"
 	fi
 	cp "$src/LICENSE" "$src/NOTICE" "$out/"
@@ -188,6 +202,7 @@ else
 		AILDB_CUDA_LICENCE=${cuda_licence:+$top/$dist/src/payloads/$cuda_licence} \
 		cargo build --release --locked -p aildb-installer)
 	cp "$CARGO_TARGET_DIR/release/aildb-installer$suffix" "$out/"
+	own_runtime "$out/aildb-installer$suffix"
 fi
 chmod 755 "$out/aildb-installer$suffix"
 

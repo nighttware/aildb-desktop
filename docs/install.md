@@ -1475,6 +1475,11 @@ the steps of its generator of shaders ran out of their order, the
 installation before the configuration, and the variant of Vulkan was
 not built.
 
+The runtime of Visual C++ is linked into the executables of Windows
+(`.cargo/config.toml`): it is no part of Windows, and without it a
+program does not start. `tools/dist.sh` ends when an executable asks
+the system for it.
+
 `make dist-check [MODEL=FILE] [IMAGE=...]` runs
 `tools/dist-check.sh`: the installer for Linux in a container
 without Rust, git and network, AlmaLinux 8 unless another is named.
@@ -1489,7 +1494,9 @@ and searches it in words.
 that the workflow of aildb has, with `cuda` on Linux x86-64 and on
 Windows, runs `make dist-check` on Linux in seven systems, and on
 each runner installs every variant without a window, runs what was
-installed and removes it. It keeps the installers as artifacts and
+installed and removes it. On Windows, on a machine that has no
+graphics card, it also waits for the window of the installer and for
+the one it installed (`tools/window-check.sh`). It keeps the installers as artifacts and
 publishes nothing. Since 2026-12-13 it runs when `main` changes, as
 a merge of a pull request does, and when it is started by hand, and
 no longer for a pull request or for a tag: the runs written below

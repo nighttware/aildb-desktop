@@ -127,8 +127,8 @@ jobs:
               #    basic UI (UILevel=3 > 2) on an already-installed MSI runs
               #    LaunchInstaller again instead of skipping on Installed
               MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qb /l*v "$(cygpath -w "$RUNNER_TEMP/msi-retry.log")"
-              sleep 1
-              taskkill //IM aildb-installer.exe //F >/dev/null 2>&1 || true
+              #    and its window opens, on a machine that has no card
+              sh tools/window-check.sh aildb-installer.exe "Install aildb"
               tr -d '\0' < "$RUNNER_TEMP/msi-retry.log" | grep -F "Doing action: LaunchInstaller" >/dev/null
               installer="$LOCALAPPDATA/aildb-setup/aildb-installer.exe"
               files=$LOCALAPPDATA/Programs/aildb ;;
@@ -157,6 +157,11 @@ jobs:
             cat "$files/BUILD"
             "$files/aildb" --version
             "$files/aildb-desktop" --version
+            # the window of the variant that needs no library of a card
+            if [ "$RUNNER_OS" = Windows ] && [ "$variant" = cpu ]; then
+              "$files/aildb-desktop" &
+              sh tools/window-check.sh aildb-desktop.exe aildb
+            fi
             # a runner has no card: a variant for one says so by its
             # devices or does not start, and neither fails the run
             "$files/aildb" devices || true

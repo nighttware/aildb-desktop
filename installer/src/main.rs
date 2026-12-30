@@ -174,7 +174,7 @@ fn window(env: Env, remove: bool, dir: Option<PathBuf>) -> Result<()> {
         uninstaller: std::env::current_exe().ok(),
         dir,
     };
-    wizard::run(setup, remove)
+    aildb_desktop::start::open("aildb installer", || wizard::run(setup, remove))
 }
 
 #[cfg(not(feature = "window"))]

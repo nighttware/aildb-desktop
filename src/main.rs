@@ -13,7 +13,7 @@ fn main() -> ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap_or("")).collect();
     match args.as_slice() {
-        [] => match aildb_desktop::run() {
+        [] => match aildb_desktop::start::open("aildb", aildb_desktop::run) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 let _ = writeln!(std::io::stderr(), "aildb-desktop: {e}");

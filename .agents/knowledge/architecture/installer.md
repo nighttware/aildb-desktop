@@ -872,6 +872,13 @@ follows was chosen on 2026-12-13 and waits for review.
   and nothing said so. Rejected: `eol=lf` in a `.gitattributes`, which
   leaves the build silent when the line is not found for another
   reason.
+- **The runtime of Visual C++ is linked into the executables**
+  (2026-12-30). Those of 0.3.0 asked the system for `VCRUNTIME140.dll`,
+  and the window and the command for `MSVCP140.dll` too, which Windows
+  does not have. The machines of the workflow have Visual Studio, so
+  no run said so. Rejected: the libraries beside the executables,
+  which each payload and the MSI would carry, and the package of
+  Microsoft, which asks for an administrator.
 - **The steps are a list at the left** (2026-12-30), where they were a
   line at the top whose six names, each with a shape, had the width of
   the window. A step that is done has a tick, the others their number.

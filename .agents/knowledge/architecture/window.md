@@ -379,3 +379,17 @@ the executable of aildb, and holds here. It waits for review.
   accent at 16 in 100: the renderer of wgpu mixes in linear light, and
   a marked row of a sheet came out three times as strong. Waits for
   review.
+- **On Windows the processor draws where there is no card**
+  (2026-12-30). The installer of 0.3.0 opened in a virtual machine of
+  Windows 11 and not in one of Windows 10, neither with a card: it
+  ended with nothing said, and with `ICED_BACKEND=tiny-skia` it
+  opened. iced takes the processor only where wgpu has no adapter,
+  and on Windows it always has one, the software of DirectX. The
+  program was ended whole, with the status `0xC0000096`, a privileged
+  instruction, which no panic of Rust sees. So the card is asked for
+  before, a start that fails is made again, also from the filter that
+  Windows calls for such a fault, and a failure is shown in a
+  message. The program is started again and not the
+  window, since winit makes one event loop for a process. Rejected:
+  the processor always, which leaves a card unused; and a second
+  process that watches the window. Waits for review.
