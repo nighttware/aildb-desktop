@@ -672,7 +672,8 @@ between the directory of the files and the server of MCP, and that
 step was longer than the window of 900 by 720 and was moved by a
 bar. Since then they are the fourth step, `Models`, and the options
 the fifth: each is in the window whole, at its longest, with no bar
-to move it by, and the window has the size it had. Where this page
+to move it by. The window is 1120 by 720 since 2026-12-30, when
+the steps became a list at its left. Where this page
 says of a model that the step of the options offers it, asks about
 it or says it, that is the step of the models since that day.
 `installer/tests/window.rs` draws both, the step of the models with
@@ -1541,7 +1542,7 @@ pictures not answered, answered with no and with yes, the reason
 the step waits for and the licence asked again at each, a file and
 no model taken in the place of an answer and the way back, and the
 settings read by the code of aildb-desktop. `window.rs` draws every step without
-a display at 900x720 with the simulator of iced and clicks through
+a display at the size it opens with, 1120x720, with the simulator of iced and clicks through
 them; `make shots` writes each as a PNG file, since 2026-12-20 in
 both palettes, the other one as `NAME-light` or `NAME-dark`.
 

@@ -849,11 +849,15 @@ impl Wizard {
     }
 }
 
+/// The size the window opens with: beside the list of the steps,
+/// most sentences of a step are on one line.
+pub const WINDOW: iced::Size = iced::Size::new(1120.0, 720.0);
+
 /// The settings of the installer window: its size, its icon, and on
 /// Linux its application ID.
 pub fn window_settings() -> iced::window::Settings {
     iced::window::Settings {
-        size: iced::Size::new(900.0, 720.0),
+        size: WINDOW,
         icon: aildb_desktop::window_icon(),
         // the name of the entry that `system::shown` writes
         #[cfg(target_os = "linux")]

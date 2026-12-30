@@ -638,3 +638,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   the left, the variants as lines, and the step that is marked once an
   installation ended or failed, which was the one of the options
   ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] The window of the installer 1120 points wide (2026-12-30), where
+  it was 900: the list of the steps had taken 220 of them from the
+  texts ([page](../.agents/knowledge/architecture/installer.md)).

@@ -817,6 +817,12 @@ follows was chosen on 2026-12-13 and waits for review.
   window of 780 points, and one of 975 by 780, were tried first and
   still had the bar. What it asks of a machine is said without
   figures. Waits for review.
+- **The window is 1120 by 720** (2026-12-30). The list of the steps
+  took 220 points of the 900 it had, and the sentences of most steps
+  were broken in two lines. At 1120 most are on one, and the height
+  stays, in which every step was whole. The tests draw the window at
+  the size it opens with, `wizard::WINDOW`, and not at one of their
+  own. Waits for review.
 - **Per-user Windows MSI with external payload archives**
   (2026-12-29). Distributing a standalone ~75 MB `.exe` carrying
   embedded `.tar.gz` payloads triggers browser download warnings
