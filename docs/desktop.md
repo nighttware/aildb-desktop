@@ -34,10 +34,11 @@ A collapsible sidebar sits on the left with a brand header, a
 sources, icon-driven navigation for the five tools (`Search`, `Index`,
 `Browser`, `Build`, `MCP`), and a footer toggle between dark and light
 modes, and under it the two lines of `--version`. A slim top bar shows the sidebar toggle when collapsed, the
-active source breadcrumb, a compact status pill for running, finished,
-or failed work, which is shown in the view of the tool whose work it
-is of and in no other, and a quick `New search` icon button once a session has
-results.
+active source breadcrumb as plain text, a shape-and-text status
+indicator for running (`◆`), finished (`●`), or failed (`▲`) work
+without enclosing badges (shown in the view of the tool whose work
+it is of and in no other), and a quick `New search` icon button once
+a session has results.
 
 ## The sources
 
@@ -160,11 +161,11 @@ focus when Search is opened. Its icon buttons attach a folder or
 index file, pick a query picture when a directory is open, toggle
 the options row (result limit, filters, recall, a
 least score, and `No refresh`), and submit the query. What is set
-there is shown as chips beside the button while the row is closed,
-with one `Clear`, and the button is named for what is set. Each
+there is shown as middot-separated text beside `Clear` while the row
+is closed, and the button is named for what is set. Each
 submitted query appends a turn to the feed: the prompt bubble with
-what was set for it, and clickable result cards with rank, score, the
-file, its place and its language, and a text snippet. The place is
+what was set for it, and clickable result cards with plain rank and
+score text, the file, its place and its language, and a text snippet. The place is
 what the library says of the record (`index::source` of aildb): the
 lines of a text, the page of a PDF file, the sheet and the cells of
 a workbook, the heading and the blocks or the rows of a table of a

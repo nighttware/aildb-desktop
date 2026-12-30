@@ -263,3 +263,14 @@ the executable of aildb, and holds here. It waits for review.
   Rejected: `winresource::compile()`, whose `rustc-link-lib` can
   propagate across workspace library dependencies and collide.
   Waits for review.
+- **Shape + text status and plain inline metadata instead of pills**
+  (2026-12-30). Replaced non-interactive `pill` and `accent_pill`
+  badges across `aildb-desktop` and `aildb-installer` with plain
+  text and geometric shape + text status indicators (`Icon::Dot`,
+  `Icon::Square`, `Icon::Triangle`, `Icon::Diamond` drawn on
+  `canvas`), keeping frames only on structural containers and actual
+  interactive buttons (`chip_button` radius reduced from `999.0` to
+  `8.0`). Status in the top bar and installer steps pairs a distinct
+  shape with sentence-case text, while ranks, scores, active
+  options, preview metadata and variant recommendations render as
+  plain or middot-separated text. Waits for review.

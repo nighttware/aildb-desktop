@@ -37,6 +37,12 @@ pub enum Icon {
     Terminal,
     Alert,
     Image,
+    /// Filled geometric shapes for shape + text status indicators
+    /// (no enclosing badge or pill).
+    Dot,
+    Square,
+    Triangle,
+    Diamond,
 }
 
 /// How an icon chooses its stroke color from the active theme.
@@ -416,6 +422,36 @@ impl<Message> canvas::Program<Message> for Glyph {
                     ],
                     false,
                 );
+            }
+            Icon::Dot => {
+                frame.fill(&Path::circle(pt(12.0, 12.0), 7.5 * scale), color);
+            }
+            Icon::Square => {
+                let rect = Path::rounded_rectangle(
+                    pt(5.0, 5.0),
+                    Size::new(14.0 * scale, 14.0 * scale),
+                    (2.0 * scale).into(),
+                );
+                frame.fill(&rect, color);
+            }
+            Icon::Triangle => {
+                let tri = Path::new(|b| {
+                    b.move_to(pt(12.0, 4.0));
+                    b.line_to(pt(20.5, 19.0));
+                    b.line_to(pt(3.5, 19.0));
+                    b.close();
+                });
+                frame.fill(&tri, color);
+            }
+            Icon::Diamond => {
+                let dia = Path::new(|b| {
+                    b.move_to(pt(12.0, 3.5));
+                    b.line_to(pt(20.5, 12.0));
+                    b.line_to(pt(12.0, 20.5));
+                    b.line_to(pt(3.5, 12.0));
+                    b.close();
+                });
+                frame.fill(&dia, color);
             }
         }
 

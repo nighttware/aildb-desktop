@@ -216,20 +216,6 @@ pub fn user_bubble(theme: &Theme) -> container::Style {
     }
 }
 
-pub fn pill(theme: &Theme) -> container::Style {
-    let t = tokens_of(theme);
-    container::Style {
-        background: Some(Background::Color(t.surface_alt)),
-        text_color: Some(t.text_secondary),
-        border: Border {
-            color: t.border,
-            width: 1.0,
-            radius: 999.0.into(),
-        },
-        ..Default::default()
-    }
-}
-
 /// A cell of the headings of a grid, which stay over its rows.
 pub fn grid_head(theme: &Theme) -> container::Style {
     let t = tokens_of(theme);
@@ -246,20 +232,6 @@ pub fn grid_marked(theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(t.accent_soft)),
         ..container::Style::default()
-    }
-}
-
-pub fn accent_pill(theme: &Theme) -> container::Style {
-    let t = tokens_of(theme);
-    container::Style {
-        background: Some(Background::Color(t.accent_soft)),
-        text_color: Some(t.accent),
-        border: Border {
-            color: Color::TRANSPARENT,
-            width: 0.0,
-            radius: 999.0.into(),
-        },
-        ..Default::default()
     }
 }
 
@@ -378,7 +350,7 @@ pub fn chip_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::S
             border: Border {
                 color: border,
                 width: 1.0,
-                radius: 999.0.into(),
+                radius: 8.0.into(),
             },
             ..Default::default()
         }
@@ -545,6 +517,12 @@ pub fn field_input(theme: &Theme, status: text_input::Status) -> text_input::Sty
 }
 
 // --- Text & Scrollable ---
+
+pub fn primary_text(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(tokens_of(theme).text),
+    }
+}
 
 pub fn muted_text(theme: &Theme) -> text::Style {
     text::Style {

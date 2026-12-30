@@ -181,9 +181,7 @@ fn page_header<'a>(
     trailing: Option<El<'a>>,
 ) -> El<'a> {
     let mut header = row![
-        container(icon(kind, 20.0, Tone::Accent))
-            .padding(9)
-            .style(theme::accent_pill),
+        icon(kind, 22.0, Tone::Accent),
         column![
             text(title).size(20),
             text(subtitle).size(13).style(theme::secondary_text),
@@ -197,6 +195,47 @@ fn page_header<'a>(
         header = header.push(extra);
     }
     header.into()
+}
+
+/// Inline metadata items separated by middots (`·`), without boxes or pills.
+/// Each item after the first is grouped with its leading middot so wrapping
+/// never leaves a trailing middot dangling at the end of a line.
+fn inline_meta<'a>(
+    items: impl IntoIterator<Item = String>,
+    size: f32,
+) -> iced::widget::Row<'a, Message> {
+    let mut line = row![].spacing(6).align_y(Alignment::Center);
+    for (i, item) in items.into_iter().enumerate() {
+        if i == 0 {
+            line = line.push(text(item).size(size).style(theme::secondary_text));
+        } else {
+            line = line.push(
+                row![
+                    text("\u{b7}").size(size).style(theme::muted_text),
+                    text(item).size(size).style(theme::secondary_text),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+        }
+    }
+    line
+}
+
+/// Shape + text status indicator without enclosing boxes or uppercase pills.
+fn status_mark<'a>(
+    shape: Icon,
+    tone: Tone,
+    label: impl Into<String>,
+    style: fn(&iced::Theme) -> iced::widget::text::Style,
+) -> El<'a> {
+    row![
+        icon(shape, 9.5, tone),
+        text(label.into()).size(12).style(style),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// A small button with an icon and a word, for the preview.
@@ -496,17 +535,13 @@ fn document_preview<'a>(
 
             if show_score {
                 head = head.push(
-                    container(
-                        text(work::score_text(
-                            r.score,
-                            evidence.as_ref().and_then(|e| e.least),
-                        ))
-                        .font(Font::MONOSPACE)
-                        .size(12)
-                        .style(theme::accent_text),
-                    )
-                    .padding([3, 8])
-                    .style(theme::accent_pill),
+                    text(work::score_text(
+                        r.score,
+                        evidence.as_ref().and_then(|e| e.least),
+                    ))
+                    .font(Font::MONOSPACE)
+                    .size(12)
+                    .style(theme::accent_text),
                 );
             }
             if closable {
@@ -522,17 +557,10 @@ fn document_preview<'a>(
             }
 
             let tags = r.tags();
-            // the tags go on in a second line where the pane is narrow,
-            // so that the buttons beside them keep their width
-            let mut pills = row![].spacing(6).align_y(Alignment::Center);
+            // metadata items wrap cleanly as plain text separated by middots,
+            // so only real action buttons have frames
+            let meta_items = inline_meta(tags.iter().take(6).cloned(), 11.0);
             let mut acts = row![].spacing(6).align_y(Alignment::Center);
-            for tag in tags.iter().take(6) {
-                pills = pills.push(
-                    container(text(tag.clone()).size(11).style(theme::secondary_text))
-                        .padding([3, 8])
-                        .style(theme::pill),
-                );
-            }
             // a picture is zoomed in either view; the excerpt and the
             // file are of a search
             let zoom = read.picture.is_some().then(|| {
@@ -571,9 +599,9 @@ fn document_preview<'a>(
                     ));
                 }
             }
-            let meta = row![container(pills.wrap()).width(Length::Fill), acts]
+            let meta = row![container(meta_items.wrap()).width(Length::Fill), acts]
                 .spacing(6)
-                .align_y(Alignment::Start);
+                .align_y(Alignment::Center);
 
             // prose is wrapped at the width of the pane, and any
             // other text has its lines as its file has them, which
@@ -877,71 +905,49 @@ impl App {
             let name = target_name(target);
             let full = target.display().to_string();
             left = left.push(
-                container(
-                    row![
-                        icon(kind_icon, 14.0, Tone::Accent),
-                        text(name).size(13),
-                        text("·").size(13).style(theme::muted_text),
-                        text(full)
-                            .size(12)
-                            .style(theme::muted_text)
-                            .wrapping(text::Wrapping::None),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([5, 11])
-                .style(theme::pill),
+                row![
+                    icon(kind_icon, 14.0, Tone::Accent),
+                    text(name).size(13),
+                    text("\u{b7}").size(13).style(theme::muted_text),
+                    text(full)
+                        .size(12)
+                        .style(theme::muted_text)
+                        .wrapping(text::Wrapping::None),
+                ]
+                .spacing(7)
+                .align_y(Alignment::Center),
             );
         } else {
             left = left.push(text("No source selected").size(13).style(theme::muted_text));
         }
 
-        let mut right = row![].spacing(8).align_y(Alignment::Center);
+        let mut right = row![].spacing(10).align_y(Alignment::Center);
 
         match self.shown_status() {
             Status::Idle => {}
             Status::Working(what) => {
-                right = right.push(
-                    container(
-                        row![
-                            icon(Icon::Refresh, 13.0, Tone::Accent),
-                            text(format!("{what}...")).size(12),
-                        ]
-                        .spacing(6)
-                        .align_y(Alignment::Center),
-                    )
-                    .padding([5, 10])
-                    .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-                );
+                right = right.push(status_mark(
+                    Icon::Diamond,
+                    Tone::Accent,
+                    format!("{what}..."),
+                    theme::accent_text,
+                ));
             }
             Status::Done(what) => {
-                right = right.push(
-                    container(
-                        row![
-                            icon(Icon::Check, 13.0, Tone::Success),
-                            text(what.as_str()).size(12).style(theme::success_text),
-                        ]
-                        .spacing(6)
-                        .align_y(Alignment::Center),
-                    )
-                    .padding([5, 10])
-                    .style(|t| theme::status_banner(t, BannerKind::Success)),
-                );
+                right = right.push(status_mark(
+                    Icon::Dot,
+                    Tone::Success,
+                    what.as_str(),
+                    theme::primary_text,
+                ));
             }
             Status::Failed(what) => {
-                right = right.push(
-                    container(
-                        row![
-                            icon(Icon::Alert, 13.0, Tone::Danger),
-                            text(what.as_str()).size(12).style(theme::danger_text),
-                        ]
-                        .spacing(6)
-                        .align_y(Alignment::Center),
-                    )
-                    .padding([5, 10])
-                    .style(|t| theme::status_banner(t, BannerKind::Danger)),
-                );
+                right = right.push(status_mark(
+                    Icon::Triangle,
+                    Tone::Danger,
+                    what.as_str(),
+                    theme::danger_text,
+                ));
             }
         }
 
@@ -1373,9 +1379,7 @@ impl App {
         };
 
         let mut hero = column![
-            container(icon(Icon::Brand, 32.0, Tone::Accent))
-                .padding(14)
-                .style(theme::accent_pill),
+            icon(Icon::Brand, 36.0, Tone::Accent),
             text(headline).size(28),
             text(subtitle).size(14).style(theme::secondary_text),
         ]
@@ -1599,14 +1603,14 @@ impl App {
                     .on_press(Message::ClearSearchImage),
             )
             .id(Id::new("clear-search-image"));
-            let chip = container(
+            let attachment = container(
                 row![preview, text(label).size(13), clear_btn]
                     .spacing(8)
                     .align_y(Alignment::Center),
             )
-            .padding([5, 10])
-            .style(theme::pill);
-            box_col = box_col.push(chip);
+            .padding([6, 10])
+            .style(theme::code_block);
+            box_col = box_col.push(attachment);
         }
 
         box_col = box_col.push(input);
@@ -1642,27 +1646,19 @@ impl App {
             box_col = box_col.push(h_rule()).push(opts);
         }
 
-        // what is set is seen while the options are closed, with the
-        // one action that takes all of it away
+        // what is set is seen while the options are closed, as plain
+        // middot-separated text beside the action that clears it
         if custom_opts && !self.options_open {
-            let mut chips = row![].spacing(6).align_y(Alignment::Center);
-            for (_, shown) in &set {
-                chips = chips.push(
-                    container(text(shown.clone()).size(11).style(theme::secondary_text))
-                        .padding([2, 8])
-                        .style(theme::pill),
-                );
-            }
-            chips = chips.push(
+            let summary = inline_meta(set.iter().map(|(_, shown)| shown.clone()), 11.5).push(
                 container(
-                    button(text("Clear").size(11))
-                        .padding([2, 8])
-                        .style(theme::chip_button(false))
+                    button(text("Clear").size(11.5).style(theme::accent_text))
+                        .padding([2, 6])
+                        .style(theme::ghost_button(false))
                         .on_press(Message::ClearOptions),
                 )
                 .id(Id::new("clear-options")),
             );
-            box_col = box_col.push(chips);
+            box_col = box_col.push(summary);
         }
 
         box_col = box_col.push(toolbar);
@@ -1701,15 +1697,10 @@ impl App {
         };
         let mut user_col = column![prompt].spacing(6);
         if !turn.set.is_empty() {
-            let mut chips = row![].spacing(6);
-            for (_, shown) in &turn.set {
-                chips = chips.push(
-                    container(text(shown.as_str()).size(11).style(theme::secondary_text))
-                        .padding([2, 8])
-                        .style(theme::pill),
-                );
-            }
-            user_col = user_col.push(chips);
+            user_col = user_col.push(inline_meta(
+                turn.set.iter().map(|(_, shown)| shown.clone()),
+                11.0,
+            ));
         }
 
         let user_row = row![
@@ -1723,13 +1714,12 @@ impl App {
 
         // Response block (left-aligned)
         let response: El = match &turn.outcome {
-            TurnOutcome::Searching => row![
-                icon(Icon::Brand, 16.0, Tone::Accent),
-                text("Searching...").size(14).style(theme::secondary_text),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into(),
+            TurnOutcome::Searching => status_mark(
+                Icon::Diamond,
+                Tone::Accent,
+                "Searching...",
+                theme::secondary_text,
+            ),
             TurnOutcome::Error(err) => container(
                 row![
                     icon(Icon::Alert, 16.0, Tone::Danger),
@@ -1991,34 +1981,26 @@ impl App {
                 && self.selected == Some(row_idx);
 
             let top = row![
-                container(
-                    text(format!("#{}", r.rank))
-                        .font(Font::MONOSPACE)
-                        .size(11)
-                        .style(if selected {
-                            theme::accent_text
-                        } else {
-                            theme::secondary_text
-                        }),
-                )
-                .padding([2, 7])
-                .style(if selected {
-                    theme::accent_pill
-                } else {
-                    theme::pill
-                }),
+                text(format!("#{}", r.rank))
+                    .font(Font::MONOSPACE)
+                    .size(12)
+                    .style(if selected {
+                        theme::accent_text
+                    } else {
+                        theme::muted_text
+                    }),
                 text(r.title())
                     .size(14)
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .width(Length::Fill),
-                container(
-                    text(found.score(r.score))
-                        .font(Font::MONOSPACE)
-                        .size(11)
-                        .style(theme::secondary_text),
-                )
-                .padding([2, 7])
-                .style(theme::pill),
+                text(found.score(r.score))
+                    .font(Font::MONOSPACE)
+                    .size(12)
+                    .style(if selected {
+                        theme::accent_text
+                    } else {
+                        theme::secondary_text
+                    }),
             ]
             .spacing(8)
             .align_y(Alignment::Center);

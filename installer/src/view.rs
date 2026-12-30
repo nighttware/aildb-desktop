@@ -74,9 +74,7 @@ fn action<'a>(kind: Icon, label: &'a str, accent: bool, message: Option<Message>
 
 fn heading<'a>(kind: Icon, title: &'a str, under: impl Into<String>) -> El<'a> {
     row![
-        container(icon(kind, 20.0, Tone::Accent))
-            .padding(9)
-            .style(theme::accent_pill),
+        icon(kind, 22.0, Tone::Accent),
         column![
             text(title).size(20),
             text(under.into()).size(13).style(theme::secondary_text),
@@ -361,15 +359,31 @@ impl Wizard {
             .or(matches!(self.step, Step::Done | Step::Failed).then_some(4));
         if let Some(at) = at {
             for (i, (_, name)) in Step::NAMED.iter().enumerate() {
+                if i > 0 {
+                    steps = steps.push(text("\u{b7}").size(12).style(theme::muted_text));
+                }
                 let label = text(format!("{}  {name}", i + 1)).size(12);
                 steps = steps.push(if i == at {
-                    container(label).padding([4, 10]).style(theme::accent_pill)
+                    row![
+                        icon(Icon::Diamond, 9.0, Tone::Accent),
+                        label.style(theme::accent_text)
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
                 } else if i < at {
-                    container(label.style(theme::secondary_text))
-                        .padding([4, 10])
-                        .style(theme::pill)
+                    row![
+                        icon(Icon::Dot, 8.5, Tone::Success),
+                        label.style(theme::secondary_text),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
                 } else {
-                    container(label.style(theme::muted_text)).padding([4, 10])
+                    row![
+                        icon(Icon::Square, 8.0, Tone::Muted),
+                        label.style(theme::muted_text)
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
                 });
             }
         }
@@ -674,23 +688,21 @@ impl Wizard {
                         "metal" => "Metal",
                         _ => "The processor alone",
                     };
-                    let mut tags = row![].spacing(6);
+                    let mut meta = row![].spacing(10).align_y(Alignment::Center);
                     if choice.recommended {
-                        tags = tags.push(
-                            container(text("Fits this machine").size(11))
-                                .padding([3, 8])
-                                .style(theme::accent_pill),
-                        );
+                        meta =
+                            meta.push(text("Fits this machine").size(12).style(theme::accent_text));
                     }
                     if !choice.works {
-                        tags = tags.push(
-                            container(
+                        meta = meta.push(
+                            row![
+                                icon(Icon::Square, 8.5, Tone::Muted),
                                 text("Not on this machine")
-                                    .size(11)
+                                    .size(12)
                                     .style(theme::muted_text),
-                            )
-                            .padding([3, 8])
-                            .style(theme::pill),
+                            ]
+                            .spacing(6)
+                            .align_y(Alignment::Center),
                         );
                     }
                     let mark = if chosen { Icon::Check } else { Icon::Layers };
@@ -701,7 +713,7 @@ impl Wizard {
                                 row![
                                     icon(mark, 18.0, tone),
                                     column![
-                                        row![text(title).size(14), tags]
+                                        row![text(title).size(14).width(Length::Fill), meta]
                                             .spacing(10)
                                             .align_y(Alignment::Center),
                                         text(choice.said.clone())
