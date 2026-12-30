@@ -1987,8 +1987,7 @@ impl App {
             let snippet = r.text.as_deref().map(snippet).unwrap_or_default();
             if !snippet.is_empty() {
                 // code has the letters of code
-                let prose = r.shown().is_none_or(|(_, prose)| prose);
-                let (font, size) = match prose {
+                let (font, size) = match r.prose() {
                     true => (theme::SANS, 13),
                     false => (theme::MONO, 12),
                 };

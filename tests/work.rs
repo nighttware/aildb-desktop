@@ -537,3 +537,32 @@ fn the_preview_of_a_record_is_chosen_by_its_source() {
     );
     assert_eq!(other.title(), "east");
 }
+
+/// The list of the records and the preview take the same texts for
+/// prose, and the list asks it without the text of the preview.
+#[test]
+fn what_is_prose_is_the_same_in_the_list_and_in_the_preview() {
+    let of = |language: &str| passage("a/file", "1", "2", language, "one\ntwo\n");
+    let speech = filed(
+        "words.mp3:said:1",
+        &[
+            ("end_ms", "2000"),
+            ("language", "mp3"),
+            ("modality", "speech"),
+            ("path", "words.mp3"),
+            ("start_ms", "1000"),
+        ],
+        Some("said"),
+    );
+    for (r, prose) in [
+        (of("markdown"), true),
+        (of("text"), true),
+        (of("rust"), false),
+        (speech, true),
+        // a record of no file, whatever it says of itself
+        (row("east", &[("language", "text")], Some("one\n")), false),
+    ] {
+        assert_eq!(r.prose(), prose, "{:?}", r.fields);
+        assert_eq!(r.shown().map(|(_, prose)| prose), Some(prose));
+    }
+}

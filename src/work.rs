@@ -293,8 +293,17 @@ impl Row {
         }
     }
 
+    /// Whether the text of the record is prose, and not code or what
+    /// has no file: a paragraph of a document of Word, what was heard
+    /// in an interval, or the text of a file of prose.
+    pub fn prose(&self) -> bool {
+        matches!(self.kind(), Kind::Passage | Kind::Speech)
+            || (matches!(self.field("language"), Some("markdown" | "text" | "pdf"))
+                && self.path().is_some())
+    }
+
     /// The text of the record as the preview shows it, and whether it
-    /// is prose. The lines of prose are those of its file, which a
+    /// is prose (`prose`). The lines of prose are those of its file, which a
     /// person or a program wrapped at some width: the lines of a
     /// paragraph are joined, so that the preview wraps them at its
     /// own: a line goes on in the next if it is long, `WRAPPED`
@@ -311,9 +320,7 @@ impl Row {
         if matches!(self.kind(), Kind::Passage | Kind::Speech) {
             return Some((text.to_string(), true));
         }
-        let prose = matches!(self.field("language"), Some("markdown" | "text" | "pdf"))
-            && self.path().is_some();
-        if !prose {
+        if !self.prose() {
             return Some((text.to_string(), false));
         }
         let stands_alone = |line: &str| {
