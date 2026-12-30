@@ -75,7 +75,7 @@ package, in a repository of its own, under the rules of aildb.
   the decoders, whose command `aildb` would give other records of a
   directory than the archive of aildb of the same version.
 - **Engine revision during `version-0.2.1`** (2026-12-29).
-  `Cargo.toml` and `installer/Cargo.toml` name revision `015db80` of
+  `Cargo.toml` and `installer/Cargo.toml` name revision `08425f6` of
   `aildb`'s `version-0.4.1` branch (pull request 71), which adds
   `Texts::query_image`, `Texts::open_matching` and
   `index::read_picture`. Once `v0.4.1` is merged and tagged, both

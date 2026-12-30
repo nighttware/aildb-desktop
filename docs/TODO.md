@@ -6,7 +6,7 @@ What is left to do. What is done is in [BACKLOG.md](BACKLOG.md).
 
 - [ ] Name the engine by `tag = "v0.4.1"` once `v0.4.1` is tagged:
   `Cargo.toml` and `installer/Cargo.toml` currently name revision
-  `015db80` of branch `version-0.4.1` (pull request 71 of aildb).
+  `08425f6` of branch `version-0.4.1` (pull request 71 of aildb).
 
 ## The model
 

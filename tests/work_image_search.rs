@@ -176,4 +176,41 @@ fn search_directory_by_picture_and_check_capabilities() {
         err.contains("rebuilt with another model") && err.contains("status 3"),
         "{err}"
     );
+
+    // a concurrent rebuild keeping the same model while changing text
+    // prefixes between embedding and scoring is refused for text queries
+    let prefix_dir = top.path().join("prefix_swap");
+    std::fs::create_dir_all(&prefix_dir).unwrap();
+    std::fs::write(prefix_dir.join("doc.txt"), b"search target\n").unwrap();
+    let initial_prefix = aildb::index::Options {
+        model: Some("fake:64".into()),
+        query_prefix: Some("pump ".into()),
+        ..Default::default()
+    };
+    aildb::index::run(&prefix_dir, &initial_prefix, &mut |_| {}).unwrap();
+    let swap_prefix = prefix_dir.clone();
+    let err = work::search_directory_with(
+        &engines,
+        &prefix_dir,
+        &Asked {
+            query: "search".into(),
+            stale: true,
+            ..Asked::default()
+        },
+        None,
+        move || {
+            let changed_prefix = aildb::index::Options {
+                model: Some("fake:64".into()),
+                document_prefix: Some("document ".into()),
+                query_prefix: Some("valve ".into()),
+                ..Default::default()
+            };
+            aildb::index::run(&swap_prefix, &changed_prefix, &mut |_| {}).unwrap();
+        },
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("rebuilt with another prefix") && err.contains("status 3"),
+        "{err}"
+    );
 }

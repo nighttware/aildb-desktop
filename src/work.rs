@@ -1334,9 +1334,13 @@ pub fn search_directory_with(
             _ => texts.query(&asked.query)?,
         };
         after_embed();
-        // Verify that the opened root still matches the model,
-        // projector and image_tokens that embedded the query.
-        let index = texts.open_matching(dir)?;
+        // Verify that the opened root still matches the configuration
+        // that embedded the query (including text prefixes for word
+        // queries, and model/projector/image_tokens for image queries).
+        let index = match asked.image.is_some() {
+            true => texts.open_matching_image(dir)?,
+            false => texts.open_matching(dir)?,
+        };
         let model = texts.config.model.clone();
         drop(held);
         let partial = index::partial(&index.root().sections)?
