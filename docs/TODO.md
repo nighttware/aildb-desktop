@@ -155,3 +155,9 @@ What the second pass of `REVIEW.md` found and no item above has.
   Build, Stop and the Copy buttons. `tests/` have each as the
   message it sends, and since 2026-12-15 a recall and a filter that
   are wrong and that are right (`tests/evidence.rs`).
+- [ ] Draw the window on the graphics card that a laptop has awake: on
+  one with an Intel and an NVIDIA card it is drawn on the NVIDIA one,
+  which each frame after a pause wakes, 1.5 seconds of the processor
+  measured on 2026-12-30
+  ([page](../.agents/knowledge/architecture/window.md)). See what
+  iced asks wgpu for, and what the icons lose without it.

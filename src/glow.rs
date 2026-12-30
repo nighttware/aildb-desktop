@@ -20,7 +20,7 @@ use crate::theme::tokens_of;
 pub enum Pace {
     /// Again and again, over what is being done.
     Busy,
-    /// Once in a while.
+    /// Once in a while, in a window that has the keys and is used.
     Idle,
     /// Never: for who asked for no movement (`still` of `gui.json`).
     Still,
@@ -57,6 +57,12 @@ impl Pace {
 /// enough for a light this soft.
 const FRAME: Duration = Duration::from_millis(33);
 
+/// How long after the mouse or a key was used last a light still passes
+/// once in a while. A window that is left alone asks for no frame: each
+/// one after a pause wakes a graphics card that the system had put to
+/// sleep, which on a laptop took a second of the processor.
+const REST: Duration = Duration::from_secs(60);
+
 /// How many slices a text is drawn in while the light is on it.
 const SLICES: usize = 28;
 
@@ -91,6 +97,13 @@ struct State {
     paragraph: widget::text::State<Paragraph>,
     first: Option<Instant>,
     pass: Option<f32>,
+    /// Whether another window has the keys: a light that says nothing
+    /// does not pass then.
+    away: bool,
+    /// When the mouse or a key was used last, by the frame after it,
+    /// and whether one was since that frame.
+    used: Option<Instant>,
+    touched: bool,
 }
 
 /// A word that a light passes over.
@@ -158,14 +171,59 @@ impl<Message> Widget<Message, Theme, Renderer> for Glow {
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        let Event::Window(window::Event::RedrawRequested(now)) = event else {
-            return;
-        };
         let state = tree.state.downcast_mut::<State>();
+        let now = match event {
+            Event::Window(window::Event::RedrawRequested(now)) => now,
+            Event::Window(window::Event::Unfocused) => {
+                state.away = true;
+                return;
+            }
+            Event::Window(window::Event::Focused) => {
+                // the wait for the next pass begins again
+                state.away = false;
+                state.first = None;
+                state.touched = true;
+                shell.request_redraw();
+                return;
+            }
+            Event::Mouse(_) | Event::Keyboard(_) | Event::Touch(_) => {
+                // a light that rests is asked for once
+                if !state.touched && state.used.is_none() {
+                    shell.request_redraw();
+                }
+                state.touched = true;
+                return;
+            }
+            _ => return,
+        };
+        if self.pace == Pace::Idle {
+            if state.touched || state.first.is_none() {
+                state.touched = false;
+                // after a rest the wait begins again
+                if state.used.is_none() {
+                    state.first = None;
+                }
+                state.used = Some(*now);
+            }
+            let rests = state
+                .used
+                .is_none_or(|used| now.saturating_duration_since(used) > REST);
+            if state.away || rests {
+                state.used = None;
+                state.pass = None;
+                return;
+            }
+        }
         let first = *state.first.get_or_insert(*now);
         let (pass, next) = self.pace.at(now.saturating_duration_since(first));
         state.pass = pass;
         if let Some(next) = next {
+            // nor is one asked for to find that the light rests by then
+            let idle = self.pace == Pace::Idle && pass.is_none();
+            if idle && state.used.is_none_or(|used| *now + next > used + REST) && !state.touched {
+                state.used = None;
+                return;
+            }
             shell.request_redraw_at(*now + next);
         }
     }

@@ -312,7 +312,15 @@ the executable of aildb, and holds here. It waits for review.
   the thread pool, has not; a color for each letter, which is seen in
   steps. iced and winit do not say whether the system asks for less
   movement, so `still` of `gui.json` does, and no view has a control
-  for it. Waits for review.
+  for it. The light over the switch rests in a window that has not the
+  keys, and a minute after the mouse or a key was used last. In the
+  executable of a release on a laptop with an Intel and an NVIDIA RTX
+  3050 (Linux, 2026-12-30), a pass was 7 hundredths of a second of the
+  processor while the card was awake, and 1.5 seconds, most of them in
+  the kernel, where the system had put the card to sleep, which it does
+  after some 12 seconds: a light each 14 seconds woke it each time.
+  With the rest, the process used 0.01 seconds in the last 35 of 112.
+  Waits for review.
 - **A list of records under a question, and rules in place of boxes**
   (2026-12-30). The question was a bubble at the right, its answer
   began with the mark, a result was a card and the composer floated

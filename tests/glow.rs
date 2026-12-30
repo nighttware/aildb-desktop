@@ -6,7 +6,7 @@ use std::time::Duration;
 use aildb_desktop::glow::{Pace, glow, light};
 use aildb_desktop::theme;
 use iced_test::Simulator;
-use iced_test::core::{Size, window};
+use iced_test::core::{Event, Size, window};
 
 const MS: fn(u64) -> Duration = Duration::from_millis;
 
@@ -57,10 +57,95 @@ fn a_frame_is_asked_for_only_while_the_light_is_there() {
     }
 }
 
+/// The next frame that a word asks for, after what comes to its window,
+/// each at its time since the first frame.
+fn asked(pace: Pace, events: &[(u64, Event)]) -> window::RedrawRequest {
+    use iced_test::core::{clipboard, mouse, renderer::Headless as _};
+    use iced_test::runtime::{UserInterface, user_interface};
+    let mut renderer = iced_test::futures::futures::executor::block_on(iced::Renderer::new(
+        theme::SANS,
+        16.0.into(),
+        None,
+    ))
+    .unwrap();
+    let mut ui: UserInterface<'_, (), _, _> = UserInterface::build(
+        glow("Light mode", 14.0, pace),
+        Size::new(160.0, 40.0),
+        user_interface::Cache::default(),
+        &mut renderer,
+    );
+    let first = std::time::Instant::now();
+    let mut last = window::RedrawRequest::Wait;
+    for (at, event) in [(0, frame())].iter().chain(events) {
+        // the frame is of its time
+        let event = match event {
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                Event::Window(window::Event::RedrawRequested(first + MS(*at)))
+            }
+            other => other.clone(),
+        };
+        let (state, _) = ui.update(
+            &[event],
+            mouse::Cursor::Unavailable,
+            &mut renderer,
+            &mut clipboard::Null,
+            &mut Vec::new(),
+        );
+        if let user_interface::State::Updated { redraw_request, .. } = state {
+            last = redraw_request;
+        }
+    }
+    last
+}
+
+fn frame() -> Event {
+    Event::Window(window::Event::RedrawRequested(std::time::Instant::now()))
+}
+
+/// What says nothing does not move in a window that nobody uses, and a
+/// job is said in any.
+fn a_window_that_is_left_is_still_but_for_a_job() {
+    use iced_test::core::mouse;
+    use window::RedrawRequest::{At, NextFrame, Wait};
+    let away = || Event::Window(window::Event::Unfocused);
+    let back = || Event::Window(window::Event::Focused);
+    let moved = || {
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: iced::Point::ORIGIN,
+        })
+    };
+    let idle = |events: &[(u64, Event)]| asked(Pace::Idle, events);
+    assert!(matches!(idle(&[(13_000, frame())]), At(_)));
+    // another window has the keys
+    assert_eq!(idle(&[(1, away()), (13_000, frame())]), Wait);
+    assert_eq!(idle(&[(1, away()), (2, back())]), NextFrame);
+    assert!(matches!(
+        idle(&[(1, away()), (2, back()), (13_000, frame())]),
+        At(_)
+    ));
+    // the mouse and the keys are left for more than a minute
+    assert_eq!(idle(&[(61_000, frame())]), Wait);
+    assert!(matches!(
+        idle(&[(50_000, moved()), (50_001, frame()), (61_000, frame())]),
+        At(_)
+    ));
+    // and used again
+    assert_eq!(idle(&[(61_000, frame()), (90_000, moved())]), NextFrame);
+    assert!(matches!(
+        idle(&[(61_000, frame()), (90_000, moved()), (90_001, frame())]),
+        At(_)
+    ));
+    let left = [(1, away()), (90_000, frame())];
+    assert!(matches!(asked(Pace::Busy, &left), At(_)));
+    assert_eq!(asked(Pace::Still, &[(13_000, frame())]), Wait);
+}
+
 /// A word in the middle of a pass is another picture than the word at
-/// rest, and one that is still is the same at any time.
+/// rest, and one that is still is the same at any time. The two that
+/// make a renderer are one test, so that no process has two at a time.
 #[test]
 fn the_light_is_drawn() {
+    a_window_that_is_left_is_still_but_for_a_job();
     for light in [false, true] {
         let name = |what: &str| format!("glow-{what}-{}", if light { "light" } else { "dark" });
         let drawn = |pace: Pace, wait: u64, name: &str| {

@@ -42,7 +42,8 @@ failure alone has a shape (`▲`). It is shown in the view of the tool
 whose work it is of and in no other. While work goes on, a light
 passes over its verb from the left to the right, and over
 `Searching...` under a question; it passes over the name of the
-palette once in 14 seconds.
+palette once in 14 seconds, in a window that has the keys and whose
+mouse or keys were used within the minute.
 
 What is of one thing is parted from another by a rule. A frame is of
 what is pressed or typed into: no text has one to be seen by.
