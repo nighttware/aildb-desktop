@@ -627,3 +627,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   and what the index of a source has before anything is asked of it
   (`tests/window_search.rs`;
   [page](../.agents/knowledge/architecture/window.md)).
+- [x] `make shots` writes its pictures again where there are some
+  (2026-12-30): one that was there was compared and kept, so a view
+  that changed had the picture of before.
