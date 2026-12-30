@@ -320,6 +320,12 @@ the executable of aildb, and holds here. It waits for review.
   the kernel, where the system had put the card to sleep, which it does
   after some 12 seconds: a light each 14 seconds woke it each time.
   With the rest, the process used 0.01 seconds in the last 35 of 112.
+  The letters take the color of the light, so each step of it is read
+  as a text is, 4.5 to 1 or more on every ground such a word is on
+  (`tests/theme.rs`). In the light palette its middle was the amber
+  `#D99A1F`, 1.75 to 1 on the switch under the pointer; it is
+  `#9A4700`, a warmer color and not a paler one, since on a light
+  ground a paler text is a weaker one.
   Waits for review.
 - **A list of records under a question, and rules in place of boxes**
   (2026-12-30). The question was a bubble at the right, its answer

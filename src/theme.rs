@@ -27,7 +27,9 @@ pub struct Tokens {
     /// the accent let through, which each renderer mixes its own way.
     pub accent_soft: Color,
     pub accent_text: Color,
-    /// The middle of the light that passes over a text.
+    /// The middle of the light that passes over a text, whose letters
+    /// have it: a warmer color on a light ground and a paler one on a
+    /// dark ground, read as any text is.
     pub glow: Color,
     pub success: Color,
     pub success_soft: Color,
@@ -76,7 +78,7 @@ pub const LIGHT: Tokens = Tokens {
     accent_hover: rgb(0x6A, 0x44, 0x00),
     accent_soft: rgb(0xED, 0xE7, 0xD8),
     accent_text: rgb(0xFF, 0xFB, 0xEF),
-    glow: rgb(0xD9, 0x9A, 0x1F),
+    glow: rgb(0x9A, 0x47, 0x00),
     success: rgb(0x2B, 0x6A, 0x48),
     success_soft: rgb(0xE2, 0xEA, 0xE0),
     danger: rgb(0xA9, 0x2A, 0x2A),

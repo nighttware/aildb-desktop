@@ -655,3 +655,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   (2026-12-30), where it was cut at 560 points before its cause
   (`tests/window_failure.rs`;
   [page](../.agents/knowledge/architecture/window.md)).
+- [x] The light over a word is read at every step in the light palette
+  too (2026-12-30; `tests/theme.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).

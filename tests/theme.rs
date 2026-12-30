@@ -1,6 +1,7 @@
 //! The two palettes and the fonts of the window: every text is read on
 //! what is under it, and the fonts are those of the executable.
 
+use aildb_desktop::glow;
 use aildb_desktop::theme::{self, DARK, LIGHT, Tokens};
 use iced::Color;
 
@@ -55,6 +56,35 @@ fn a_text_is_read_on_what_is_under_it_in_both_palettes() {
         for (what, over, under) in pairs {
             let found = contrast(over, under);
             assert!(found >= 4.5, "{name}: {what} is {found:.2} to 1");
+        }
+    }
+}
+
+/// The letters that a light passes over change their color, and are read
+/// at every step of it, on each ground that such a word is on: the bar
+/// at the top and the feed, the sidebar, and the switch of the palette
+/// with the pointer on it.
+#[test]
+fn a_text_is_read_while_a_light_passes_over_it() {
+    for (name, t) in [("dark", DARK), ("light", LIGHT)] {
+        // the light is seen: its middle is no color the word rests in
+        assert_eq!(glow::light(0.5, 0.5), (1.0, 1.0));
+        assert_eq!(glow::color(&t, 0.5, 0.5), t.glow);
+        assert_ne!(t.glow, t.text_secondary);
+        for (what, under) in [
+            ("the canvas", t.canvas),
+            ("the sidebar", t.sidebar),
+            ("a surface", t.surface),
+            ("the switch", t.surface_hover),
+        ] {
+            for step in 0..=400 {
+                let color = glow::color(&t, 0.5, step as f32 / 400.0);
+                let found = contrast(color, under);
+                assert!(
+                    found >= 4.5,
+                    "{name}: {found:.2} to 1 on {what} at step {step}"
+                );
+            }
         }
     }
 }

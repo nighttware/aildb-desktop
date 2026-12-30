@@ -13,7 +13,7 @@ use iced::advanced::{Clipboard, Shell, Widget};
 use iced::time::Instant;
 use iced::{Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse, window};
 
-use crate::theme::tokens_of;
+use crate::theme::{Tokens, tokens_of};
 
 /// How often a light passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +77,13 @@ pub fn light(x: f32, pass: f32) -> (f32, f32) {
     let accent = ((FAR - away) / (FAR - NEAR)).clamp(0.0, 1.0);
     let light = (1.0 - away / NEAR).clamp(0.0, 1.0);
     (accent, light)
+}
+
+/// The color of the letters at the place `x` of a text while a pass is
+/// at `pass`.
+pub fn color(t: &Tokens, x: f32, pass: f32) -> Color {
+    let (accent, light) = light(x, pass);
+    mix(mix(t.text_secondary, t.accent, accent), t.glow, light)
 }
 
 fn mix(from: Color, to: Color, much: f32) -> Color {
@@ -254,8 +261,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Glow {
         let width = paragraph.min_bounds().width.max(1.0);
         let slice = width / SLICES as f32;
         for i in 0..SLICES {
-            let (accent, light) = light((i as f32 + 0.5) / SLICES as f32, pass);
-            let color = mix(mix(t.text_secondary, t.accent, accent), t.glow, light);
+            let color = color(&t, (i as f32 + 0.5) / SLICES as f32, pass);
             let part = Rectangle {
                 x: bounds.x + slice * i as f32,
                 width: slice,
