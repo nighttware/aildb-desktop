@@ -670,3 +670,10 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   the two payloads of CUDA that the run 52749119862 of the workflow
   built for that merge, each with its `.sha256`, which were checked
   against their sums before they were published.
+- [x] The window and the installer open on Windows without a graphics
+  card (2026-12-30): in a virtual machine of Windows 10 the
+  installer of 0.3.0 ended with no window and no message. The
+  processor draws where there is no card, a window that the card
+  fails to open is started again so, and one that does not open says
+  why (`src/start.rs`, `tests/start.rs`, `tests/windows_start.rs`, `tools/window-check.sh`,
+  `docs/desktop.md`).

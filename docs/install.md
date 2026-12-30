@@ -1489,7 +1489,9 @@ and searches it in words.
 that the workflow of aildb has, with `cuda` on Linux x86-64 and on
 Windows, runs `make dist-check` on Linux in seven systems, and on
 each runner installs every variant without a window, runs what was
-installed and removes it. It keeps the installers as artifacts and
+installed and removes it. On Windows, on a machine that has no
+graphics card, it also waits for the window of the installer and for
+the one it installed (`tools/window-check.sh`). It keeps the installers as artifacts and
 publishes nothing. Since 2026-12-13 it runs when `main` changes, as
 a merge of a pull request does, and when it is started by hand, and
 no longer for a pull request or for a tag: the runs written below

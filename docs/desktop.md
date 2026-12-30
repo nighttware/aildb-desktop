@@ -436,6 +436,19 @@ the Start menu shortcut and Installed Apps show the icon, and the
 window itself sets `icon` from `installer/assets/aildb.png` for the
 title bar, taskbar and switcher. This was not tried on Windows.
 
+The window, and the one of the installer, is drawn with the graphics
+card where there is one (`src/start.rs`). DirectX is asked for a card
+that is no software and of which DirectX 12 makes a device; where
+there is none, as in most virtual machines and in many remote
+sessions, the processor draws. A window that the card draws and that
+fails in its first ten seconds is started again, once, with the
+processor, also where the driver ended the whole program, then or
+while it was asked for. One that
+fails otherwise says why in a message of the system before it is
+closed, but for a program that was ended whole. `ICED_BACKEND` chooses by hand:
+`tiny-skia` is the processor and `wgpu` the card, and nothing is then
+started again.
+
 ## How it is built
 
 `make` is `cargo build --release`, which writes

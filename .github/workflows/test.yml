@@ -3,7 +3,8 @@
 # is aildb at the tag that Cargo.toml names, which cargo fetches;
 # llama.cpp is compiled from its sources by the crate llama-cpp-2,
 # with the CMake, the C++ compiler and the libclang of the machine. No
-# test needs a model file, the network or a display.
+# test needs a model file, the network or a display; on Windows the
+# window is also opened, by a step of its own.
 name: test
 
 on:
@@ -40,6 +41,20 @@ jobs:
       - run: cargo test
       # and with the engine of the tests
       - run: cargo test --features fake-embedder
+      # its window on a runner that has no card, and, where nothing can
+      # draw it, the message that says so and is not taken for it
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          target/debug/aildb-desktop.exe &
+          sh tools/window-check.sh aildb-desktop.exe aildb
+          ICED_BACKEND=nothing target/debug/aildb-desktop.exe &
+          if WAIT=10 sh tools/window-check.sh aildb-desktop.exe aildb; then
+            echo "the message of a failure was taken for the window" >&2
+            exit 1
+          fi
+          ICED_BACKEND=nothing target/debug/aildb-desktop.exe &
+          sh tools/window-check.sh aildb-desktop.exe "aildb: error"
       # the installer, which has no engine in it
       - run: cargo clippy -p aildb-installer --all-targets -- -D warnings
       - run: cargo clippy -p aildb-installer --all-targets --no-default-features -- -D warnings

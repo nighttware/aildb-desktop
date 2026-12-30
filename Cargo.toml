@@ -63,6 +63,11 @@ tempfile = "3.27.0"
 # the packages of Word and of Excel that a test writes
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+# whether the machine has a card that draws, asked of DirectX, in the
+# version that the renderer of iced takes
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel"] }
+
 # embeds the .ico resource into aildb-desktop.exe on Windows
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

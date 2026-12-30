@@ -10,6 +10,7 @@ pub mod feed;
 pub mod glow;
 pub mod icons;
 pub mod settings;
+pub mod start;
 pub mod theme;
 mod view;
 pub mod work;

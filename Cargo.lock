@@ -105,6 +105,7 @@ dependencies = [
  "same-file",
  "serde_json",
  "tempfile",
+ "windows",
  "zip",
 ]
 
