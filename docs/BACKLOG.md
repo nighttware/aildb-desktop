@@ -602,4 +602,4 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   its recorded `ProductCode`, and `release.yml` exercises quiet
   install, interactive maintenance retry, and uninstall-then-reinstall
   with the same MSI (`docs/install.md`, `installer/tests/payload.rs`,
-  `installer/tests/detect.rs`, `installer/tests/windows_msi.rs`).
+  `installer/tests/detect_external.rs`, `installer/tests/windows_msi.rs`).
