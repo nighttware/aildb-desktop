@@ -10,7 +10,7 @@
 # payloads in it and packed as the system takes one:
 #
 #   Linux    build/dist/aildb-installer-<version>-<machine>-linux.tar.gz
-#   Windows  build/dist/aildb-installer-<version>-<machine>-windows.exe
+#   Windows  build/dist/aildb-installer-<version>-<machine>-windows.msi
 #   macOS    build/dist/aildb-installer-<version>-<machine>-macos.dmg
 #
 # each with a .sha256 beside it. VARIANTS is "cpu vulkan" on Linux and
@@ -173,7 +173,11 @@ if [ -z "$native" ]; then
 		--build-arg "CUDA_LICENCE=${cuda_licence:+/src/payloads/$cuda_licence}" \
 		--output "type=local,dest=$out" "$dist/src"
 else
-	(cd "$src" && AILDB_PAYLOAD_DIR=$top/$dist/src/payloads AILDB_CUDA_URL=$cuda_url \
+	# on Windows the MSI carries the payloads beside aildb-installer.exe
+	# inside its cabinet instead of embedding them in the PE binary
+	payload_dir=$top/$dist/src/payloads
+	[ "$system" = windows ] && payload_dir=
+	(cd "$src" && AILDB_PAYLOAD_DIR=$payload_dir AILDB_CUDA_URL=$cuda_url \
 		AILDB_CUDA_SHA256=$cuda_sha256 AILDB_CUDA_BYTES=$cuda_bytes \
 		AILDB_CUDA_LICENCE=${cuda_licence:+$top/$dist/src/payloads/$cuda_licence} \
 		cargo build --release --locked -p aildb-installer)
@@ -191,8 +195,31 @@ case $system in
 		file=$dist/$name.tar.gz
 		;;
 	windows)
-		cp "$out/aildb-installer.exe" "$dist/$name.exe"
-		file=$dist/$name.exe
+		mkdir -p "$dist/pack/msi"
+		wxs="$dist/pack/msi/aildb-installer.wxs"
+		payload_lines=""
+		for archive in "$top/$dist/src/payloads"/*.tar.gz; do
+			[ -f "$archive" ] || continue
+			base=$(basename "$archive" .tar.gz)
+			win_archive=$(cygpath -w "$archive")
+			payload_lines="${payload_lines}            <File Id=\"Payload_${base}\" Source=\"${win_archive}\" KeyPath=\"no\" />
+"
+		done
+		while IFS= read -r line; do
+			if [ "$line" = "<!-- PAYLOAD_FILES -->" ]; then
+				printf '%s' "$payload_lines"
+			else
+				printf '%s\n' "$line"
+			fi
+		done < "$src/installer/windows/aildb-installer.wxs" > "$wxs"
+		wix build -arch x64 \
+			-d "Version=$version" \
+			-d "AssetsDir=$(cygpath -w "$src/installer/assets")" \
+			-d "InstallerDir=$(cygpath -w "$top/$out")" \
+			-d "SourceDir=$(cygpath -w "$src")" \
+			-o "$(cygpath -w "$top/$dist/$name.msi")" \
+			"$(cygpath -w "$top/$wxs")"
+		file=$dist/$name.msi
 		;;
 	macos)
 		# an application that is the installer, in an image of a disk

@@ -134,6 +134,30 @@ fn a_build_without_payloads() {
     assert!(Payload::of("cpu").is_none());
 }
 
+/// Payloads placed in a `payloads/` directory beside the executable
+/// (as the Windows MSI unpacks them) are discovered in canonical
+/// order and unpacked as `Payload::File`, while unknown archives are
+/// ignored.
+#[test]
+fn payloads_beside_the_executable() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = top.path().join("payloads");
+    std::fs::create_dir_all(&dir).unwrap();
+    let cpu = archive(&[file("BUILD", b"cpu\n")]);
+    let vulkan = archive(&[file("BUILD", b"vulkan\n")]);
+    std::fs::write(dir.join("vulkan.tar.gz"), &vulkan).unwrap();
+    std::fs::write(dir.join("cpu.tar.gz"), &cpu).unwrap();
+    std::fs::write(dir.join("other.tar.gz"), &cpu).unwrap();
+
+    assert_eq!(payload::carried_in(Some(&dir)), ["cpu", "vulkan"]);
+    assert!(payload::beside(Some(&dir), "other").is_none());
+    assert!(payload::beside(Some(&dir), "metal").is_none());
+
+    let found = payload::beside(Some(&dir), "cpu").unwrap();
+    assert!(matches!(found, Payload::File(_)));
+    assert_eq!(found.names().unwrap(), [PathBuf::from("BUILD")]);
+}
+
 /// The files of an installation are written only where the disk has
 /// room for them and for the margin that is left free; the error
 /// says the three numbers. A system that does not say what is free

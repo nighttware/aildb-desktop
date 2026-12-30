@@ -835,7 +835,16 @@ settings of Windows remove it. Both `aildb-installer.exe` and
 and 256 px) as a Win32 icon resource via `embed-resource`
 (`compile_for` targeting each binary so library linking causes no
 resource collision), and both windows set their runtime icon from
-`installer/assets/aildb.png`.
+`installer/assets/aildb.png`. The release artifact for Windows is
+a per-user MSI (`aildb-installer-<version>-<machine>-windows.msi`,
+built with WiX 5 from `installer/windows/aildb-installer.wxs`) that
+unpacks `aildb-installer.exe` without embedded payloads and places
+the carried `cpu.tar.gz` and `vulkan.tar.gz` archives in
+`%LOCALAPPDATA%\aildb-setup\payloads\`, launching the installer
+window automatically on interactive installs (`UILevel > 2`) while
+staying silent under `msiexec /i ... /qn`. `ARPSYSTEMCOMPONENT=1`
+keeps Windows Installed Apps to the single `aildb` entry registered
+by `aildb-installer`.
 
 The removal takes the directory out of `Path` and removes the key.
 Windows removes no program while it runs, and the one that removes
@@ -1402,7 +1411,7 @@ puts into it.
 | System | `VARIANTS` unless named | The installer |
 |---|---|---|
 | Linux | `cpu vulkan` | `aildb-installer-<version>-<machine>-linux.tar.gz`: the executable, `LICENSE`, `NOTICE` |
-| Windows | `cpu vulkan` | `aildb-installer-<version>-<machine>-windows.exe` |
+| Windows | `cpu vulkan` | `aildb-installer-<version>-<machine>-windows.msi` |
 | macOS, a processor of Apple | `metal` | `aildb-installer-<version>-aarch64-macos.dmg`: `Install aildb.app` |
 | macOS, a processor of Intel | `cpu` | `aildb-installer-<version>-x86_64-macos.dmg` |
 

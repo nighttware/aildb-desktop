@@ -1,6 +1,6 @@
 ---
 title: The installer
-last-verified: 2026-12-19
+last-verified: 2026-12-29
 sources: docs/install.md, installer/, tools/dist.sh, Containerfile, .github/workflows/release.yml
 status: current
 ---
@@ -817,3 +817,20 @@ follows was chosen on 2026-12-13 and waits for review.
   window of 780 points, and one of 975 by 780, were tried first and
   still had the bar. What it asks of a machine is said without
   figures. Waits for review.
+- **Per-user Windows MSI with external payload archives**
+  (2026-12-29). Distributing a standalone ~75 MB `.exe` carrying
+  embedded `.tar.gz` payloads triggers browser download warnings
+  and antivirus packer heuristics on Windows. On Windows,
+  `tools/dist.sh` builds `aildb-installer.exe` with
+  `AILDB_PAYLOAD_DIR=` empty and packages it beside
+  `payloads/<variant>.tar.gz` inside a per-user WiX 5 MSI
+  (`installer/windows/aildb-installer.wxs`) installing to
+  `%LOCALAPPDATA%\aildb-setup` with `ARPSYSTEMCOMPONENT=1` (so the
+  single Installed Apps entry stays the one `aildb-installer`
+  registers) and launching `aildb-installer.exe` on interactive
+  installs (`UILevel > 2`). `payload::carried` and `Payload::of`
+  discover `payloads/<variant>.tar.gz` beside the executable when
+  not embedded. Rejected: a direct wrapper around the ~75 MB `.exe`
+  (keeps the large packed-PE heuristic) and a pure-MSI installer
+  without `aildb-installer` (loses GPU probing, model selection and
+  MCP setup). Not yet run on Windows. Waits for review.

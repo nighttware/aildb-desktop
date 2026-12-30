@@ -17,9 +17,49 @@ use crate::manifest::Manifest;
 
 include!(concat!(env!("OUT_DIR"), "/carried.rs"));
 
-/// The names of the variants that are in this executable.
+/// The variants an installer may carry embedded or beside itself in
+/// `payloads/<variant>.tar.gz`, in the order they are offered.
+const VARIANTS: [&str; 3] = ["cpu", "vulkan", "metal"];
+
+/// The directory beside the running executable where packaged payload
+/// archives live when not embedded in the executable itself (as on
+/// Windows, where the MSI places them beside `aildb-installer.exe`).
+fn payloads_dir() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("payloads"))
+}
+
+/// The names of the variants carried embedded in the executable or as
+/// `<variant>.tar.gz` files inside `dir`.
+pub fn carried_in(dir: Option<&Path>) -> Vec<&'static str> {
+    let mut all: Vec<&'static str> = CARRIED.iter().map(|(name, _)| *name).collect();
+    if let Some(dir) = dir {
+        for variant in VARIANTS {
+            if !all.contains(&variant) && dir.join(format!("{variant}.tar.gz")).is_file() {
+                all.push(variant);
+            }
+        }
+    }
+    all
+}
+
+/// The payload of `variant` embedded in the executable, or as
+/// `<variant>.tar.gz` inside `dir`.
+pub fn beside(dir: Option<&Path>, variant: &str) -> Option<Payload> {
+    if let Some((_, bytes)) = CARRIED.iter().find(|(name, _)| *name == variant) {
+        return Some(Payload::Carried(bytes));
+    }
+    let dir = dir?;
+    if !VARIANTS.contains(&variant) {
+        return None;
+    }
+    let path = dir.join(format!("{variant}.tar.gz"));
+    path.is_file().then_some(Payload::File(path))
+}
+
+/// The names of the variants that are carried by this installer
+/// (embedded in the executable or in `payloads/` beside it).
 pub fn carried() -> Vec<&'static str> {
-    CARRIED.iter().map(|(name, _)| *name).collect()
+    carried_in(payloads_dir().as_deref())
 }
 
 /// The payload of CUDA, which is too large to carry: where a release
@@ -56,12 +96,10 @@ pub enum Payload {
 }
 
 impl Payload {
-    /// The payload of a variant that this executable carries.
+    /// The payload of a variant that this installer carries (embedded
+    /// in the executable or in `payloads/` beside it).
     pub fn of(variant: &str) -> Option<Payload> {
-        CARRIED
-            .iter()
-            .find(|(name, _)| *name == variant)
-            .map(|(_, bytes)| Payload::Carried(bytes))
+        beside(payloads_dir().as_deref(), variant)
     }
 
     fn open(&self) -> Result<Archive<GzDecoder<Box<dyn Read + '_>>>> {

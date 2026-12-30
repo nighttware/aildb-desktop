@@ -1,0 +1,48 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="aildb"
+           Manufacturer="aildb"
+           Version="$(var.Version)"
+           UpgradeCode="E4F9A21C-7C42-4B61-9A3E-8E3B5D9C41F0"
+           Scope="perUser"
+           InstallerVersion="500">
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of aildb is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none" />
+    <Icon Id="AildbIcon" SourceFile="$(var.AssetsDir)\aildb.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AildbIcon" />
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="SETUPDIR" Name="aildb-setup">
+        <Component Id="InstallerFiles" Guid="9B7A2D6E-3D0A-4F8B-A1E3-1D74C38F22A1">
+          <RegistryValue Root="HKCU" Key="Software\aildb\Setup" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+          <RemoveFolder Id="RemoveSetupDir" On="uninstall" />
+          <File Id="InstallerExe" Source="$(var.InstallerDir)\aildb-installer.exe" KeyPath="no" />
+          <File Id="LicenseFile" Source="$(var.SourceDir)\LICENSE" KeyPath="no" />
+          <File Id="NoticeFile" Source="$(var.SourceDir)\NOTICE" KeyPath="no" />
+        </Component>
+        <Directory Id="PAYLOADSDIR" Name="payloads">
+          <Component Id="PayloadFiles" Guid="C2E6F184-5B9C-4E12-8D7A-4A9F6B0E33C2">
+            <RegistryValue Root="HKCU" Key="Software\aildb\Setup" Name="Payloads" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RemovePayloadsDir" On="uninstall" />
+<!-- PAYLOAD_FILES -->
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="aildb installer" Level="1">
+      <ComponentRef Id="InstallerFiles" />
+      <ComponentRef Id="PayloadFiles" />
+    </Feature>
+
+    <CustomAction Id="LaunchInstaller"
+                  FileRef="InstallerExe"
+                  ExeCommand=""
+                  Return="asyncNoWait" />
+
+    <InstallExecuteSequence>
+      <Custom Action="LaunchInstaller" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

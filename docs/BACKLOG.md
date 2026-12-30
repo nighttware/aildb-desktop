@@ -586,3 +586,12 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   `icon` via `aildb_desktop::window_icon()` for both windows
   (`docs/desktop.md`, `docs/install.md`, `tests/window_icon.rs`,
   `installer/tests/wizard.rs`).
+- [x] Package the Windows installer as a per-user MSI with
+  external payload archives (2026-12-29): `payload::carried` and
+  `Payload::of` fall back to `payloads/<variant>.tar.gz` beside
+  the executable, `tools/dist.sh` builds `aildb-installer.exe`
+  without embedded payloads on Windows and packages it with
+  `installer/windows/aildb-installer.wxs` via WiX 5 into
+  `aildb-installer-<version>-<machine>-windows.msi`, and
+  `release.yml` installs and uninstalls the MSI with `msiexec`
+  (`docs/install.md`, `installer/tests/payload.rs`).
