@@ -651,3 +651,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   view of a person who read the ones before
   (`tests/window_feed.rs`;
   [page](../.agents/knowledge/architecture/window.md)).
+- [x] Why something failed is said whole under the bar at the top
+  (2026-12-30), where it was cut at 560 points before its cause
+  (`tests/window_failure.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).

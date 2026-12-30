@@ -354,6 +354,14 @@ the executable of aildb, and holds here. It waits for review.
   an overlay, through which a record under it is pressed; and the
   newest question first, which turns the order of the feed around.
   Waits for review.
+- **A failure is said whole under the bar at the top** (2026-12-30).
+  It was one line of the bar, 560 points at the most and with no way
+  to read the rest, and the cause stands at the end, after what was
+  typed or a path. Index and Build say it nowhere else. It now has a
+  line of its own over the view, wrapped, also inside a word, and
+  scrolled beyond 132 points, so that the form stays in view. A search
+  that failed says it in its turn, and not twice. Rejected: a tip over
+  the cut line, which a keyboard does not reach. Waits for review.
 - **The other views are lines and forms on the whole width**
   (2026-12-30), as Search is. Index and Build are forms of parts, a
   title at the left and its inputs beside it, over a bar that has the

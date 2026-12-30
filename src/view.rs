@@ -145,7 +145,11 @@ fn notice<'a>(said: impl text::IntoFragment<'a>, kind: BannerKind) -> El<'a> {
     container(
         row![
             container(icon(Icon::Triangle, 11.0, Tone::Danger)).padding(Padding::ZERO.top(3)),
-            text(said).size(13).line_height(1.4).width(Length::Fill),
+            text(said)
+                .size(13)
+                .line_height(1.4)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .width(Length::Fill),
         ]
         .spacing(8),
     )
@@ -423,6 +427,9 @@ fn unread_list<'a>(unread: Vec<String>, id: &'static str) -> El<'a> {
 const SIDE: f32 = 24.0;
 /// The height of the bar over the view and of the one over the sidebar.
 const BAR: f32 = 56.0;
+/// The most height of what failed over a view, which is scrolled where
+/// it says more.
+const FAILURE: f32 = 132.0;
 /// The width of the sidebar.
 const SIDEBAR: f32 = 236.0;
 
@@ -991,6 +998,9 @@ impl App {
         let main = column![
             self.view_topbar(),
             h_rule(),
+            // a place of its own, whether or not something failed, so
+            // that the view under it keeps what it has
+            container(self.view_failure().unwrap_or_else(|| space().into())),
             container(content).width(Length::Fill).height(Length::Fill),
         ]
         .width(Length::Fill)
@@ -1003,6 +1013,35 @@ impl App {
             .height(Length::Fill)
             .style(theme::canvas_bg)
             .into()
+    }
+
+    /// Why what was asked for in this view failed, whole: its cause is
+    /// often after a long path. A turn that failed says it itself.
+    fn view_failure(&self) -> Option<El<'_>> {
+        let Status::Failed(why) = self.shown_status() else {
+            return None;
+        };
+        let turn = self.turns.last().map(|t| &t.outcome);
+        if self.settings.tab == Tab::Search
+            && matches!(turn, Some(TurnOutcome::Error(said)) if said == why)
+        {
+            return None;
+        }
+        Some(
+            column![
+                container(
+                    scrollable(
+                        container(notice(why.as_str(), BannerKind::Danger)).padding([12.0, SIDE]),
+                    )
+                    .width(Length::Fill)
+                    .style(theme::subtle_scrollable)
+                    .id(Id::new("failure")),
+                )
+                .max_height(FAILURE),
+                h_rule(),
+            ]
+            .into(),
+        )
     }
 
     fn view_topbar(&self) -> El<'_> {
@@ -1047,16 +1086,8 @@ impl App {
                 .style(theme::secondary_text)
                 .wrapping(text::Wrapping::None)
                 .into(),
-            Status::Failed(what) => row![
-                icon(Icon::Triangle, 11.0, Tone::Danger),
-                text(what.as_str())
-                    .size(13)
-                    .style(theme::danger_text)
-                    .wrapping(text::Wrapping::None),
-            ]
-            .spacing(7)
-            .align_y(Alignment::Center)
-            .into(),
+            // which is said whole under the bar (`view_failure`)
+            Status::Failed(_) => space().into(),
         };
 
         container(

@@ -480,6 +480,9 @@ columns of the records.
 tasks that the state gives on the widgets: where each question is seen,
 that it stays while its records are scrolled, and that nothing is
 pressed through it.
+`tests/window_failure.rs` draws a build that failed: why is said whole
+under the bar at the top, on as many lines as it takes, and is scrolled
+there beyond 132 points.
 `tests/window_score.rs` draws a search whose nearest record is below
 its least score. Each test that draws the window is a file of its
 own, and so a process of its own: two renderers at a time in one
