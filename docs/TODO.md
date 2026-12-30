@@ -94,10 +94,11 @@ implementation suggestions below are open for review.
 
 ### Release
 
-- [ ] The installers of 0.2.0 tried by hand as `docs/desktop.md`
-  says, on Windows and on macOS, and with a graphics card: the
-  version was released on 2026-12-20 with what the workflow built,
-  of which no machine has a card.
+- [ ] The installers of 0.3.0 tried by hand as `docs/desktop.md`
+  says, on Windows, where it is an `.msi` for the first time, and on
+  macOS, and with a graphics card: the version was released on
+  2026-12-30 with what the workflow built, of which no machine has a
+  card.
 
 ## The window
 
