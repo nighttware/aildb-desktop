@@ -74,11 +74,8 @@ package, in a repository of its own, under the rules of aildb.
   for the archives of aildb on that day. Rejected: payloads without
   the decoders, whose command `aildb` would give other records of a
   directory than the archive of aildb of the same version.
-- **Local path dependency during `version-0.2.1`** (2026-12-29).
-  While `aildb`'s `version-0.4.1` commits remain local and untagged,
-  `Cargo.toml` and `installer/Cargo.toml` temporarily point to
-  `path = "../aildb"` (and `path = "../../aildb"`) so workspace
-  tests build against `Texts::query_image` and `index::read_picture`.
-  Before merging or opening a pull request against `main`, both
-  manifests switch back to `git = "https://github.com/nighttware/aildb"`
-  with the pushed revision or tag `v0.4.1`.
+- **Engine revision during `version-0.2.1`** (2026-12-29).
+  `Cargo.toml` and `installer/Cargo.toml` name revision `8b7c89c` of
+  `aildb`'s `version-0.4.1` branch (pull request 71), which adds
+  `Texts::query_image` and `index::read_picture`. Once `v0.4.1` is
+  merged and tagged, both manifests switch to `tag = "v0.4.1"`.
