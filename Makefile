@@ -40,13 +40,16 @@ test:
 	$(CARGO) test -p aildb-installer --no-default-features
 	$(CARGO) test -p aildb-installer --test wizard --test window --test window_model_there --test window_model_checked
 
-# a picture that is there is compared and not written again, so those
-# of a run before leave first
+# a picture that is there is compared and not written again, so they
+# are drawn in a directory of their own and copied once all are: what
+# DIR has beside them stays, and so do those of before if a test fails
 shots:
-	mkdir -p $(DIR)
-	rm -f $(DIR)/*-wgpu.png $(DIR)/*-tiny-skia.png
-	AILDB_GUI_SHOTS=$(abspath $(DIR)) $(CARGO) test $(TESTING) --test window --test window_preview --test window_media --test window_index_media --test window_image_search --test window_search
-	AILDB_GUI_SHOTS=$(abspath $(DIR)) $(CARGO) test -p aildb-installer --test window --test window_model_there --test window_model_checked
+	@set -e; \
+	drawn=$$(mktemp -d); trap 'rm -rf "$$drawn"' EXIT; \
+	AILDB_GUI_SHOTS="$$drawn" $(CARGO) test $(TESTING) --test window --test window_preview --test window_media --test window_index_media --test window_image_search --test window_search; \
+	AILDB_GUI_SHOTS="$$drawn" $(CARGO) test -p aildb-installer --test window --test window_model_there --test window_model_checked; \
+	mkdir -p -- "$(DIR)"; \
+	cp -- "$$drawn"/*.png "$(DIR)/"
 
 .PHONY: all test shots dist dist-check
 

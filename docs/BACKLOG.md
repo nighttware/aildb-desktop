@@ -629,7 +629,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   [page](../.agents/knowledge/architecture/window.md)).
 - [x] `make shots` writes its pictures again where there are some
   (2026-12-30): one that was there was compared and kept, so a view
-  that changed had the picture of before.
+  that changed had the picture of before. They are drawn apart and
+  copied when all of them are, so that no other file of the directory
+  is touched (`tests/shots.rs`).
 - [x] Index, Browser, Build and MCP as lines and forms on the whole
   width (2026-12-30): the button that runs a form and the progress are
   in view wherever it is scrolled
