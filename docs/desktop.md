@@ -24,26 +24,32 @@ that a shell shows it with the icon of that entry (`docs/install.md`).
 
 The window always opens on the text interaction screen (`Search`),
 whether or not a target is selected and regardless of which tool was
-open in a previous run. When no queries have been sent yet, the main
-canvas presents a centered welcome view with a rounded text composer.
-When no target is open, pasting an existing directory or index file
-path into the composer opens it directly, or quick action buttons open
-the system dialogs.
+open in a previous run. When no queries have been sent yet, the view
+begins with the name of the source, what is asked of it, and, once its
+file was checked, its records, model, scores and size, with a button
+that opens Browser and, for a directory, `Index again`, which opens
+Index and begins a run. When no target is open, pasting an existing
+directory or index file path into the composer opens it directly, or
+two buttons open the system dialogs.
 
-A collapsible sidebar sits on the left with a brand header, a
-`New search` action that returns to the fresh text canvas, the list of
-sources, icon-driven navigation for the five tools (`Search`, `Index`,
-`Browser`, `Build`, `MCP`), and a footer toggle between dark and light
-modes, and under it the two lines of `--version`. A slim top bar shows the sidebar toggle when collapsed, the
-active source breadcrumb as plain text, a shape-and-text status
-indicator for running (`◆`), finished (`●`), or failed (`▲`) work
-without enclosing badges (shown in the view of the tool whose work
-it is of and in no other), and a quick `New search` icon button once
-a session has results.
+A sidebar of 236 points at the left, which can be hidden, has the
+mark, the five tools (`Search`, `Index`, `Browser`, `Build`, `MCP`),
+the list of sources, the switch between the dark and the light
+palette, and under it the two lines of `--version`. A bar over the
+view has the name and the path of the active source, and at its right
+what the tool in view is doing or did last: a text, before which a
+failure alone has a shape (`▲`). It is shown in the view of the tool
+whose work it is of and in no other. While work goes on, a light
+passes over its verb from the left to the right, and over
+`Searching...` under a question; it passes over the name of the
+palette once in 14 seconds.
+
+What is of one thing is parted from another by a rule. A frame is of
+what is pressed or typed into: no text has one to be seen by.
 
 ## The sources
 
-Under `SOURCES` in the sidebar are the targets: a directory, which
+Under `Sources` in the sidebar are the targets: a directory, which
 `aildb index` indexes and a search finds by words, or the file of an
 index, which a search finds by a vector. Icon buttons open a folder or
 an index file through the system dialogs, or toggle an inline path
@@ -146,8 +152,8 @@ composer's image button or dropped onto the window
 (`aildb search DIRECTORY --image`): attaching a picture clears any
 typed words and typing words clears an attached picture, so the two
 are mutually exclusive. The attached picture appears as a removable
-thumbnail chip above the input, and a submitted picture search shows
-its thumbnail and filename inside the prompt bubble. Each attachment
+thumbnail above the input, and a submitted picture search shows
+its thumbnail and filename where a question has its words. Each attachment
 gets a version of its own: its bytes and small thumbnail are read
 once off the UI thread under that id, and submitting while that
 read is still in flight waits for it (or fails cleanly if the file
@@ -159,21 +165,25 @@ picture button is disabled with a tooltip pointing to Index and a
 dropped picture says so. When another writer has the index,
 the search is made on the index as it was published last and the turn
 says so. For a file, a query is a vector of comma-separated numbers.
-The composer is at the bottom of the view, in one place, and has the
-focus when Search is opened. Its icon buttons attach a folder or
-index file, pick a query picture when a directory is open, toggle
-the options row (result limit, filters, recall, a
-least score, and `No refresh`), and submit the query. What is set
+The composer is a bar at the bottom of the view, in one place and as
+wide as the view, and has the focus when Search is opened. It has the
+name of the source that is asked, the question and `Search`, and under
+them `New search`, which returns to the view of the source, `Picture`
+for a directory, and `Options`, which opens the options row (result
+limit, filters, recall, a least score, and `No refresh`). What is set
 there is shown as middot-separated text beside `Clear` while the row
-is closed, and the button is named for what is set. Each
-submitted query appends a turn to the feed: the prompt bubble with
-what was set for it, and clickable result cards with plain rank and
-score text, the file, its place and its language, and a text snippet. The place is
+is closed, and `Options` is named for what is set. Each submitted
+query appends a turn to the feed: the question as its title, what was
+set for it, how many records match and of which model, and the
+records, a row each between two rules: its rank, the file, its place
+and its language, and a text snippet, and its score, the ranks under
+one another and the scores too. A row is pressed as a whole. The
+snippet of a code has the letters of code. The place is
 what the library says of the record (`index::source` of aildb): the
 lines of a text, the page of a PDF file, the sheet and the cells of
 a workbook, the heading and the blocks or the rows of a table of a
 document of Word, the width and the height of a picture.
-Under the last turn a line names the model and says how a score is
+Under the last turn a line says how a score is
 read: a similarity, which compares the results of one model and one
 collection, and no probability; for the cosine, 1 is the most in
 theory, and a score can pass it by a last digit, since its sums are
@@ -186,7 +196,7 @@ the ranked results below. A score is written with three decimals,
 but where they would put it on the other side of the least score: a
 record of 0.79961604 under a least score of 0.8 is written with all
 its digits, and not as 0.800. A result of a PDF file some of whose pages
-were not read says which. Clicking a card opens the preview panel at
+were not read says which. Clicking a row opens the preview at
 the right, with the file, the score, the lines and the text: the
 lines of prose that a file wrapped are joined, a line of 48
 characters or more going on in the next, and code is not wrapped but
@@ -280,7 +290,7 @@ video that is gone, one of other bytes and one that was written
 while it was read each have a line that says so, over the
 interval, which the record has in any case. Every frame before it
 is decoded, so the frame of a late scene of a long video takes as
-long as the video up to it; a card has no small picture of a scene
+long as the video up to it; a row has no small picture of a scene
 for that reason. A preview whose record is not in view any more,
 or whose pane was closed, is told to end, while the video is
 summed and before each packet of it is decoded, and the record in
@@ -290,7 +300,7 @@ so. Its points are made on the thread that reads it, by the crate
 `image` with the readers of PNG and of JPEG alone, a side of more
 than 2048 points made smaller, and a picture that would take more
 than 512 MiB to make is not drawn, with a line that says so. The
-card of a result that is a picture has it small at its left, 96
+row of a result that is a picture has it small at its left, 96
 points a side at the most, made the same way once the results are
 there. The rows of a sheet are drawn as a grid under the name of the
 sheet and its cells: the letters of the columns and the first row
@@ -319,7 +329,7 @@ of the table as the headings and no letters over the columns.
 or page, and `Open file` opens the file with the program of the
 system, which is not told the line. Re-submitting with an empty
 composer after changing options re-runs the previous query. A
-question asked of a directory that has no index is answered by a card
+question asked of a directory that has no index is answered by a text
 that says so, with a button that opens Index.
 
 **Index.** For a directory: card-grouped settings for the GGUF model
@@ -457,6 +467,9 @@ composer; `make shots` writes each view as a PNG file, in the palette
 the window has and, since 2026-12-20, in the other one too, as
 `NAME-light` or `NAME-dark`, for whoever shows a view beside a light
 page and beside a dark one.
+`tests/window_search.rs` draws the source before and after its file was
+checked, presses `New search` and `Index again`, and looks at the
+columns of the records.
 `tests/window_score.rs` draws a search whose nearest record is below
 its least score. Each test that draws the window is a file of its
 own, and so a process of its own: two renderers at a time in one
@@ -566,7 +579,8 @@ on each system it is for:
    says which.
 3. **Index directory**, then the sentences of the run; a PDF file
    with a page that is not read is named with that page.
-4. A question in Search: the model and the line of the score, a
+4. A question in Search: the light over `Searching...`, the model and
+   the line of the score, a
    result opened, `Copy` and `Open file`.
 5. A least score that nothing reaches, and `Show them anyway`.
 6. Another source and back: the questions of the first are there.

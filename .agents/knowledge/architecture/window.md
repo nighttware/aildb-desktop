@@ -273,7 +273,10 @@ the executable of aildb, and holds here. It waits for review.
   `8.0`). Status in the top bar and installer steps pairs a distinct
   shape with sentence-case text, while ranks, scores, active
   options, preview metadata and variant recommendations render as
-  plain or middot-separated text. Waits for review.
+  plain or middot-separated text. Since the same day a failure alone
+  has a shape, and work that goes on a light over its verb: a shape
+  before `3 records` said nothing that the words do not. Waits for
+  review.
 - **A palette and fonts of its own** (2026-12-30): burnt amber on
   warm neutrals that lean to green, in `src/theme.rs`, under the
   names the colors had; those of before were close to the colors of
@@ -310,3 +313,18 @@ the executable of aildb, and holds here. It waits for review.
   steps. iced and winit do not say whether the system asks for less
   movement, so `still` of `gui.json` does, and no view has a control
   for it. Waits for review.
+- **A list of records under a question, and rules in place of boxes**
+  (2026-12-30). The question was a bubble at the right, its answer
+  began with the mark, a result was a card and the composer floated
+  over the bottom with an arrow: the shape of an assistant that
+  converses, which this is not. The question is now the title of what
+  was found for it; the records are rows between two rules, whose
+  ranks and scores are read down a column; the composer is a bar on
+  the whole width, with the name of the source that is asked, since a
+  question goes to one source, and a button that says `Search`. The
+  tools come before the sources, and `New search` is beside the
+  question. The view of a source that nothing was asked of says what
+  its index has. Search works as it did: the feed, the preview at the
+  right and the turns of each source are the same. Rejected: buttons
+  that open a source in the composer, which the sidebar and the view
+  without a source have. Waits for review.

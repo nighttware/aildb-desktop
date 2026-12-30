@@ -728,7 +728,7 @@ impl Wizard {
                             )
                             .width(Length::Fill)
                             .padding([9, 14])
-                            .style(theme::result_card_button(chosen))
+                            .style(theme::result_row(chosen))
                             .on_press_maybe(
                                 choice
                                     .works
@@ -869,7 +869,7 @@ impl Wizard {
         let small = |label: &'static str, taken: bool, message: Option<Message>| {
             button(text(label).size(12))
                 .padding([4, 12])
-                .style(theme::chip_button(taken))
+                .style(theme::toggle_button(taken))
                 .on_press_maybe(message)
         };
         let mut model = column![

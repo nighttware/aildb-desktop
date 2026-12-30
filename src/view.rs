@@ -1,6 +1,7 @@
-//! The desktop interface: an AI-harness layout with a collapsible sidebar,
-//! a centered conversational search canvas with a floating composer, and
-//! clean icon-driven tool views for Index, Browser, Build and MCP.
+//! The views of the window: the tools and the sources at the left, what
+//! is in use over the view, and the views of Search, Index, Browser,
+//! Build and MCP. What is of one thing is parted by a rule, and a frame
+//! is of what is pressed or typed into.
 
 use iced::widget::{
     Column, Id, button, checkbox, column, container, image, mouse_area, pick_list, progress_bar,
@@ -102,11 +103,53 @@ fn h_rule<'a>() -> El<'a> {
         .into()
 }
 
+/// The rule over what is docked at the bottom of a view.
+fn strong_rule<'a>() -> El<'a> {
+    container(space().height(1))
+        .width(Length::Fill)
+        .style(theme::strong_hairline)
+        .into()
+}
+
 fn v_rule<'a>() -> El<'a> {
     container(space().width(1))
         .height(Length::Fill)
         .style(theme::hairline)
         .into()
+}
+
+/// A title, in the weight of titles.
+fn title<'a>(said: impl text::IntoFragment<'a>, size: f32) -> iced::widget::Text<'a> {
+    text(said).size(size).font(theme::MEDIUM)
+}
+
+/// What a button has: its icon and its words.
+fn face<'a>(kind: Icon, tone: Tone, label: impl text::IntoFragment<'a>) -> El<'a> {
+    row![
+        icon(kind, 14.0, tone),
+        text(label)
+            .size(13)
+            .font(theme::MEDIUM)
+            .wrapping(text::Wrapping::None),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// What a person has to know of what is under it: a triangle and the
+/// words, with no box.
+fn notice<'a>(said: impl text::IntoFragment<'a>, kind: BannerKind) -> El<'a> {
+    container(
+        row![
+            container(icon(Icon::Triangle, 11.0, Tone::Danger)).padding(Padding::ZERO.top(3)),
+            text(said).size(13).line_height(1.4).width(Length::Fill),
+        ]
+        .spacing(8),
+    )
+    .width(Length::Fill)
+    .style(move |t| theme::status_banner(t, kind))
+    .into()
 }
 
 /// Short display name for a path.
@@ -223,44 +266,17 @@ fn inline_meta<'a>(
     line
 }
 
-/// Shape + text status indicator without enclosing boxes or uppercase pills.
-fn status_mark<'a>(
-    shape: Icon,
-    tone: Tone,
-    label: impl Into<String>,
-    style: fn(&iced::Theme) -> iced::widget::text::Style,
-) -> El<'a> {
-    row![
-        icon(shape, 9.5, tone),
-        text(label.into()).size(12).style(style),
-    ]
-    .spacing(6)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-/// A small button with an icon and a word, for the preview.
-fn chip<'a>(kind: Icon, label: &'a str, active: bool, id: &'static str, msg: Message) -> El<'a> {
+/// A button with an icon and a word, for the preview.
+fn action<'a>(kind: Icon, label: &'a str, active: bool, id: &'static str, msg: Message) -> El<'a> {
+    let tone = match active {
+        true => Tone::Accent,
+        false => Tone::Secondary,
+    };
     container(
-        button(
-            row![
-                icon(
-                    kind,
-                    13.0,
-                    if active {
-                        Tone::Success
-                    } else {
-                        Tone::Secondary
-                    }
-                ),
-                text(label).size(12),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        )
-        .padding([5, 10])
-        .style(theme::chip_button(active))
-        .on_press(msg),
+        button(face(kind, tone, label))
+            .padding([6, 11])
+            .style(theme::toggle_button(active))
+            .on_press(msg),
     )
     .id(Id::new(id))
     .into()
@@ -335,6 +351,13 @@ fn unread_list<'a>(unread: Vec<String>, id: &'static str) -> El<'a> {
     .max_height(UNREAD)
     .into()
 }
+
+/// The space between a side of the view and what it says, in every view.
+const SIDE: f32 = 24.0;
+/// The height of the bar over the view and of the one over the sidebar.
+const BAR: f32 = 56.0;
+/// The width of the sidebar.
+const SIDEBAR: f32 = 236.0;
 
 /// The width of a cell of a grid and of the number of its row.
 const CELL: f32 = 150.0;
@@ -525,9 +548,7 @@ fn document_preview<'a>(
         .into(),
         Some(r) => {
             let mut head = row![
-                icon(Icon::Database, 16.0, Tone::Accent),
-                text(r.title())
-                    .size(15)
+                title(r.title(), 16.0)
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .width(Length::Fill),
             ]
@@ -541,7 +562,7 @@ fn document_preview<'a>(
                         evidence.as_ref().and_then(|e| e.least),
                     ))
                     .font(theme::MONO)
-                    .size(12)
+                    .size(13)
                     .style(theme::accent_text),
                 );
             }
@@ -560,12 +581,12 @@ fn document_preview<'a>(
             let tags = r.tags();
             // metadata items wrap cleanly as plain text separated by middots,
             // so only real action buttons have frames
-            let meta_items = inline_meta(tags.iter().take(6).cloned(), 11.0);
+            let meta_items = inline_meta(tags.iter().take(6).cloned(), 13.0);
             let mut acts = row![].spacing(6).align_y(Alignment::Center);
             // a picture is zoomed in either view; the excerpt and the
             // file are of a search
             let zoom = read.picture.is_some().then(|| {
-                chip(
+                action(
                     Icon::Search,
                     if read.zoomed { "Fit" } else { "Zoom" },
                     read.zoomed,
@@ -579,7 +600,7 @@ fn document_preview<'a>(
                 acts = acts.push(zoom);
             } else if let Some(e) = evidence {
                 if r.text.is_some() {
-                    acts = acts.push(chip(
+                    acts = acts.push(action(
                         if e.copied { Icon::Check } else { Icon::Copy },
                         if e.copied { "Copied" } else { "Copy" },
                         e.copied,
@@ -591,7 +612,7 @@ fn document_preview<'a>(
                     acts = acts.push(zoom);
                 }
                 if e.opens {
-                    acts = acts.push(chip(
+                    acts = acts.push(action(
                         Icon::Folder,
                         "Open file",
                         false,
@@ -637,7 +658,7 @@ fn document_preview<'a>(
                         top: 4.0,
                         right: 14.0,
                         bottom: 4.0,
-                        left: 2.0,
+                        left: 0.0,
                     }))
                     .height(Length::Fill)
                     .width(Length::Fill)
@@ -666,7 +687,7 @@ fn document_preview<'a>(
                         top: 4.0,
                         right: 14.0,
                         bottom: 4.0,
-                        left: 2.0,
+                        left: 0.0,
                     }),
                 )
                 .height(Length::Fill)
@@ -694,7 +715,7 @@ fn document_preview<'a>(
                         top: 4.0,
                         right: 14.0,
                         bottom: 14.0,
-                        left: 2.0,
+                        left: 0.0,
                     }),
                 )
                 .direction(scrollable::Direction::Both {
@@ -719,23 +740,13 @@ fn document_preview<'a>(
                 col = col.push(meta);
             }
             if let Some(unread) = evidence.and_then(|e| e.unread) {
-                col = col.push(
-                    container(
-                        row![
-                            icon(Icon::Alert, 13.0, Tone::Danger),
-                            text(format!(
-                                "The index has not {} of this file, which could not be read.",
-                                work::pages(unread)
-                            ))
-                            .size(12),
-                        ]
-                        .spacing(7)
-                        .align_y(Alignment::Center),
-                    )
-                    .padding([6, 10])
-                    .width(Length::Fill)
-                    .style(|t| theme::status_banner(t, BannerKind::Danger)),
-                );
+                col = col.push(notice(
+                    format!(
+                        "The index has not {} of this file, which could not be read.",
+                        work::pages(unread)
+                    ),
+                    BannerKind::Danger,
+                ));
             }
             // what is said of a preview that is read from the index:
             // that it is on its way, or why there is none, over the
@@ -752,78 +763,104 @@ fn document_preview<'a>(
             };
             if let Some(said) = said {
                 col = col.push(
-                    container(text(said).size(12))
-                        .padding([6, 10])
-                        .width(Length::Fill)
-                        .style(|t| theme::status_banner(t, BannerKind::Neutral)),
+                    text(said)
+                        .size(13)
+                        .line_height(1.4)
+                        .style(theme::secondary_text),
                 );
             }
-            col = col.push(h_rule()).push(content);
-            col.height(Length::Fill).into()
+            column![
+                container(col).padding(Padding {
+                    top: 14.0,
+                    right: SIDE,
+                    bottom: 14.0,
+                    left: SIDE,
+                }),
+                h_rule(),
+                container(content)
+                    .padding(Padding {
+                        top: 14.0,
+                        right: 10.0,
+                        bottom: 10.0,
+                        left: SIDE,
+                    })
+                    .height(Length::Fill),
+            ]
+            .height(Length::Fill)
+            .into()
         }
     };
 
     container(body)
-        .padding(16)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::preview_panel)
         .into()
 }
 
-/// Empty-state card when a tool requires an open source.
-fn need_target_card<'a>(title: &'a str, description: &'a str, dir_only: bool) -> El<'a> {
+/// What a tool says where it needs a source and none is open.
+fn need_target_card<'a>(said: &'a str, description: &'a str, dir_only: bool) -> El<'a> {
     let mut actions = row![
-        button(
-            row![
-                icon(Icon::FolderPlus, 15.0, Tone::OnAccent),
-                text("Open folder").size(13),
-            ]
-            .spacing(7)
-            .align_y(Alignment::Center),
-        )
-        .padding([9, 14])
-        .style(theme::accent_button)
-        .on_press(Message::PickDirectory),
+        button(face(Icon::FolderPlus, Tone::OnAccent, "Open folder"))
+            .padding([9, 14])
+            .style(theme::accent_button)
+            .on_press(Message::PickDirectory),
     ]
-    .spacing(10);
+    .spacing(8);
 
     if !dir_only {
         actions = actions.push(
-            button(
-                row![
-                    icon(Icon::FilePlus, 15.0, Tone::Secondary),
-                    text("Open index file").size(13),
-                ]
-                .spacing(7)
-                .align_y(Alignment::Center),
-            )
-            .padding([9, 14])
-            .style(theme::secondary_button)
-            .on_press(Message::PickFile),
+            button(face(Icon::FilePlus, Tone::Secondary, "Open index file"))
+                .padding([9, 14])
+                .style(theme::secondary_button)
+                .on_press(Message::PickFile),
         );
     }
+    opening(said, description, actions.into())
+}
 
-    container(
+/// The beginning of a view that has nothing to list yet: what it is
+/// for, and what can be done.
+fn opening<'a>(
+    said: impl text::IntoFragment<'a>,
+    description: impl text::IntoFragment<'a>,
+    under: El<'a>,
+) -> El<'a> {
+    scrollable(
         container(
             column![
-                icon(Icon::Folder, 28.0, Tone::Accent),
-                text(title).size(18),
-                text(description).size(13).style(theme::secondary_text),
-                actions,
+                title(said, 34.0).line_height(1.2),
+                text(description)
+                    .size(15)
+                    .line_height(1.45)
+                    .style(theme::secondary_text),
+                space().height(16),
+                under,
             ]
-            .spacing(12)
-            .align_x(Alignment::Center),
+            .spacing(10)
+            .max_width(640),
         )
-        .padding(28)
-        .max_width(440)
-        .style(theme::card),
+        .padding([44.0, SIDE])
+        .width(Length::Fill),
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .center_x(Length::Fill)
-    .center_y(Length::Fill)
+    .style(theme::subtle_scrollable)
     .into()
+}
+
+/// How many records of a search are listed: those below the least
+/// score too, once they were asked for.
+fn listed(turn: &Turn, found: &Found) -> usize {
+    match turn.below_shown {
+        true => found.rows.len() + found.below.len(),
+        false => found.rows.len(),
+    }
+}
+
+/// The name of a picture that was asked with.
+fn picture_name(pic: &work::QueryPicture) -> String {
+    target_name(&pic.path)
 }
 
 impl App {
@@ -916,133 +953,131 @@ impl App {
                 Some(Message::ToggleSidebar),
             ));
             left = left.push(
-                row![
-                    icon(Icon::Brand, 18.0, Tone::Accent),
-                    text("aildb").size(15)
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
+                row![icon(Icon::Brand, 20.0, Tone::Accent), title("aildb", 17.0)]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
             );
+            left = left.push(space().width(6));
         }
 
-        if let Some(target) = self.target() {
-            let kind_icon = if target.is_dir() {
-                Icon::Folder
-            } else {
-                Icon::Database
-            };
-            let name = target_name(target);
-            let full = target.display().to_string();
-            left = left.push(
-                row![
-                    icon(kind_icon, 14.0, Tone::Accent),
-                    text(name).size(13),
-                    text("\u{b7}").size(13).style(theme::muted_text),
-                    text(full)
+        left = match self.target() {
+            Some(target) => left
+                .push(title(target_name(target), 14.0).wrapping(text::Wrapping::None))
+                .push(
+                    text(target.display().to_string())
+                        .font(theme::MONO)
                         .size(12)
                         .style(theme::muted_text)
                         .wrapping(text::Wrapping::None),
-                ]
-                .spacing(7)
-                .align_y(Alignment::Center),
-            );
-        } else {
-            left = left.push(text("No source selected").size(13).style(theme::muted_text));
-        }
+                ),
+            None => left.push(text("No source selected").size(14).style(theme::muted_text)),
+        };
 
-        let mut right = row![].spacing(10).align_y(Alignment::Center);
-
-        match self.shown_status() {
-            Status::Idle => {}
-            Status::Working(what) => {
-                right = right.push(self.working(what));
-            }
-            Status::Done(what) => {
-                right = right.push(status_mark(
-                    Icon::Dot,
-                    Tone::Success,
-                    what.as_str(),
-                    theme::primary_text,
-                ));
-            }
-            Status::Failed(what) => {
-                right = right.push(status_mark(
-                    Icon::Triangle,
-                    Tone::Danger,
-                    what.as_str(),
-                    theme::danger_text,
-                ));
-            }
-        }
-
-        if self.settings.tab == Tab::Search && !self.turns.is_empty() {
-            right = right.push(icon_btn(
-                Icon::Plus,
-                15.0,
-                Tone::Secondary,
-                "New search",
-                "new-search-top",
-                false,
-                Some(Message::NewSession),
-            ));
-        }
+        let right: El = match self.shown_status() {
+            Status::Idle => space().into(),
+            Status::Working(what) => self.working(what),
+            Status::Done(what) => text(what.as_str())
+                .size(13)
+                .style(theme::secondary_text)
+                .wrapping(text::Wrapping::None)
+                .into(),
+            Status::Failed(what) => row![
+                icon(Icon::Triangle, 11.0, Tone::Danger),
+                text(what.as_str())
+                    .size(13)
+                    .style(theme::danger_text)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(7)
+            .align_y(Alignment::Center)
+            .into(),
+        };
 
         container(
-            row![left, space().width(Length::Fill), right]
-                .align_y(Alignment::Center)
-                .spacing(12),
+            row![
+                container(left).width(Length::Fill).clip(true),
+                container(right).max_width(560).clip(true),
+            ]
+            .align_y(Alignment::Center)
+            .spacing(16),
         )
-        .padding([9, 16])
+        .padding([0.0, SIDE])
+        .height(BAR)
+        .align_y(Alignment::Center)
         .width(Length::Fill)
         .into()
     }
 
+    /// The tools, then the sources, and at the bottom the switch of
+    /// the palette and the two versions.
     fn view_sidebar(&self) -> El<'_> {
-        // Brand & collapse toggle
-        let header = row![
+        let header = container(
             row![
-                icon(Icon::Brand, 20.0, Tone::Accent),
-                text("aildb").size(17),
+                icon(Icon::Brand, 24.0, Tone::Accent),
+                title("aildb", 20.0),
+                space().width(Length::Fill),
+                icon_btn(
+                    Icon::PanelLeft,
+                    16.0,
+                    Tone::Secondary,
+                    "Hide sidebar",
+                    "toggle-sidebar",
+                    false,
+                    Some(Message::ToggleSidebar),
+                ),
             ]
-            .spacing(8)
+            .spacing(10)
             .align_y(Alignment::Center),
-            space().width(Length::Fill),
-            icon_btn(
-                Icon::PanelLeft,
-                16.0,
-                Tone::Secondary,
-                "Hide sidebar",
-                "toggle-sidebar",
-                false,
-                Some(Message::ToggleSidebar),
-            ),
-        ]
+        )
+        .padding(Padding {
+            top: 0.0,
+            right: 10.0,
+            bottom: 0.0,
+            left: 20.0,
+        })
+        .height(BAR)
         .align_y(Alignment::Center);
 
-        // Primary "New search" action
-        let new_search = container(
-            button(
-                row![
-                    icon(Icon::Plus, 15.0, Tone::Accent),
-                    text("New search").size(13),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding([9, 12])
-            .width(Length::Fill)
-            .style(theme::secondary_button)
-            .on_press(Message::NewSession),
-        )
-        .id(Id::new("new-search"));
+        let nav = |kind: Icon, said, active: bool| {
+            let tone = match active {
+                true => Tone::Accent,
+                false => Tone::Secondary,
+            };
+            row![icon(kind, 16.0, tone), said]
+                .spacing(11)
+                .align_y(Alignment::Center)
+        };
+        let weight = |active: bool| match active {
+            true => theme::MEDIUM,
+            false => theme::SANS,
+        };
 
-        // Sources header + quick icon actions
+        let mut tools = column![].spacing(2);
+        for tab in Tab::ALL {
+            let active = self.settings.tab == tab;
+            let tab_icon = match tab {
+                Tab::Search => Icon::Search,
+                Tab::Index => Icon::Index,
+                Tab::Browser => Icon::List,
+                Tab::Build => Icon::Hammer,
+                Tab::Mcp => Icon::Plug,
+            };
+            let said = text(tab.name()).size(14).font(weight(active));
+            tools = tools.push(
+                button(nav(tab_icon, said.into(), active))
+                    .padding([9, 12])
+                    .width(Length::Fill)
+                    .style(theme::nav_item(active))
+                    .on_press(Message::Tab(tab)),
+            );
+        }
+
         let sources_header = row![
-            text("SOURCES").size(11).style(theme::muted_text),
+            text("Sources").size(13).style(theme::secondary_text),
             space().width(Length::Fill),
             icon_btn(
                 Icon::FolderPlus,
-                14.0,
+                15.0,
                 Tone::Secondary,
                 "Open folder",
                 "add-dir",
@@ -1051,7 +1086,7 @@ impl App {
             ),
             icon_btn(
                 Icon::FilePlus,
-                14.0,
+                15.0,
                 Tone::Secondary,
                 "Open index file",
                 "add-file",
@@ -1060,7 +1095,7 @@ impl App {
             ),
             icon_btn(
                 Icon::Terminal,
-                14.0,
+                15.0,
                 if self.path_input_open {
                     Tone::Accent
                 } else {
@@ -1072,245 +1107,195 @@ impl App {
                 Some(Message::TogglePathEntry),
             ),
         ]
-        .spacing(2)
         .align_y(Alignment::Center);
 
-        let mut target_list = column![].spacing(3);
+        let mut target_list = column![].spacing(2);
         if self.settings.targets.is_empty() {
             target_list = target_list.push(
                 container(
                     text("Open a folder or .aildb file to start searching.")
-                        .size(12)
+                        .size(13)
                         .style(theme::muted_text),
                 )
-                .padding([8, 6]),
+                .padding([6, 12]),
             );
-        } else {
-            for (idx, t) in self.settings.targets.iter().enumerate() {
-                let active = self.target() == Some(t.path.as_path());
-                let name = target_name(&t.path);
-                let kind_icon = if t.is_directory() {
-                    Icon::Folder
-                } else {
-                    Icon::Database
-                };
-                let pin_icon = if t.pinned { Icon::PinFilled } else { Icon::Pin };
-                let pin_tone = if t.pinned { Tone::Accent } else { Tone::Muted };
-
-                let open_btn = button(
-                    row![
-                        icon(
-                            kind_icon,
-                            14.0,
-                            if active {
-                                Tone::Accent
-                            } else {
-                                Tone::Secondary
-                            }
-                        ),
-                        text(name)
-                            .size(13)
-                            .wrapping(text::Wrapping::None)
-                            .width(Length::Fill),
-                    ]
-                    .spacing(8)
-                    .align_y(Alignment::Center),
-                )
-                .padding([7, 8])
-                .width(Length::Fill)
-                .style(theme::nav_item(active))
-                .on_press(Message::Open(t.path.clone()));
-
-                target_list = target_list.push(
-                    row![
-                        open_btn,
-                        icon_btn(
-                            pin_icon,
-                            13.0,
-                            pin_tone,
-                            if t.pinned { "Unpin" } else { "Pin" },
-                            format!("pin-{idx}"),
-                            false,
-                            Some(Message::Pin(t.path.clone())),
-                        ),
-                        danger_icon_btn(
-                            Icon::Close,
-                            13.0,
-                            "Remove from list",
-                            format!("remove-{idx}"),
-                            Message::Remove(t.path.clone()),
-                        ),
-                    ]
-                    .spacing(2)
-                    .align_y(Alignment::Center),
-                );
-            }
         }
-
-        // Tools section
-        let mut tools = column![text("TOOLS").size(11).style(theme::muted_text)].spacing(4);
-        for tab in Tab::ALL {
-            let active = self.settings.tab == tab;
-            let tab_icon = match tab {
-                Tab::Search => Icon::Search,
-                Tab::Index => Icon::Index,
-                Tab::Browser => Icon::List,
-                Tab::Build => Icon::Hammer,
-                Tab::Mcp => Icon::Plug,
+        for (idx, t) in self.settings.targets.iter().enumerate() {
+            let active = self.target() == Some(t.path.as_path());
+            let kind_icon = if t.is_directory() {
+                Icon::Folder
+            } else {
+                Icon::Database
             };
-            tools = tools.push(
-                button(
-                    row![
-                        icon(
-                            tab_icon,
-                            15.0,
-                            if active {
-                                Tone::Accent
-                            } else {
-                                Tone::Secondary
-                            }
-                        ),
-                        text(tab.name()).size(13),
-                    ]
-                    .spacing(9)
-                    .align_y(Alignment::Center),
-                )
-                .padding([7, 9])
-                .width(Length::Fill)
-                .style(theme::nav_item(active))
-                .on_press(Message::Tab(tab)),
-            );
-        }
-
-        // Footer theme switch
-        let theme_toggle = container(
-            button(
+            let pin_icon = if t.pinned { Icon::PinFilled } else { Icon::Pin };
+            let pin_tone = if t.pinned { Tone::Accent } else { Tone::Muted };
+            let name = text(target_name(&t.path))
+                .size(14)
+                .font(weight(active))
+                .wrapping(text::Wrapping::None)
+                .width(Length::Fill);
+            target_list = target_list.push(
                 row![
-                    icon(
-                        if self.settings.light {
-                            Icon::Moon
-                        } else {
-                            Icon::Sun
-                        },
-                        15.0,
-                        Tone::Secondary
-                    ),
-                    glow(
-                        if self.settings.light {
-                            "Dark mode"
-                        } else {
-                            "Light mode"
-                        },
+                    button(nav(kind_icon, name.into(), active))
+                        .padding(Padding {
+                            top: 9.0,
+                            right: 4.0,
+                            bottom: 9.0,
+                            left: 12.0,
+                        })
+                        .clip(true)
+                        .width(Length::Fill)
+                        .style(theme::nav_item(active))
+                        .on_press(Message::Open(t.path.clone())),
+                    icon_btn(
+                        pin_icon,
                         13.0,
-                        self.pace(Pace::Idle)
+                        pin_tone,
+                        if t.pinned { "Unpin" } else { "Pin" },
+                        format!("pin-{idx}"),
+                        false,
+                        Some(Message::Pin(t.path.clone())),
+                    ),
+                    danger_icon_btn(
+                        Icon::Close,
+                        13.0,
+                        "Remove from list",
+                        format!("remove-{idx}"),
+                        Message::Remove(t.path.clone()),
                     ),
                 ]
-                .spacing(9)
                 .align_y(Alignment::Center),
-            )
-            .padding([7, 9])
+            );
+        }
+
+        let mut sources = column![container(sources_header).padding(Padding {
+            top: 8.0,
+            right: 0.0,
+            bottom: 4.0,
+            left: 12.0,
+        })];
+        if self.path_input_open {
+            sources = sources.push(
+                container(
+                    row![
+                        text_input("/path/to/folder or .aildb", &self.entry)
+                            .id(Id::new("path-input"))
+                            .on_input(Message::Entry)
+                            .on_submit(Message::AddEntry)
+                            .padding([7, 9])
+                            .size(12)
+                            .style(theme::field_input)
+                            .width(Length::Fill),
+                        icon_btn(
+                            Icon::Check,
+                            14.0,
+                            Tone::Accent,
+                            "Open path",
+                            "submit-path",
+                            false,
+                            Some(Message::AddEntry),
+                        ),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .padding(Padding::ZERO.bottom(8)),
+            );
+        }
+        sources = sources.push(
+            scrollable(target_list)
+                .height(Length::Fill)
+                .style(theme::subtle_scrollable),
+        );
+
+        let (theme_icon, theme_name) = match self.settings.light {
+            true => (Icon::Moon, "Dark mode"),
+            false => (Icon::Sun, "Light mode"),
+        };
+        let theme_toggle = container(
+            button(nav(
+                theme_icon,
+                glow(theme_name, 14.0, self.pace(Pace::Idle)),
+                false,
+            ))
+            .padding([9, 12])
             .width(Length::Fill)
             .style(theme::ghost_button(false))
             .on_press(Message::Light(!self.settings.light)),
         )
         .id(Id::new("toggle-theme"));
 
-        let mut side = column![header, new_search, sources_header].spacing(10);
-
-        if self.path_input_open {
-            side = side.push(
-                row![
-                    text_input("/path/to/folder or .aildb", &self.entry)
-                        .id(Id::new("path-input"))
-                        .on_input(Message::Entry)
-                        .on_submit(Message::AddEntry)
-                        .padding([7, 9])
-                        .size(12)
-                        .style(theme::field_input)
-                        .width(Length::Fill),
-                    icon_btn(
-                        Icon::Check,
-                        14.0,
-                        Tone::Accent,
-                        "Open path",
-                        "submit-path",
-                        false,
-                        Some(Message::AddEntry),
-                    ),
-                ]
-                .spacing(4)
-                .align_y(Alignment::Center),
-            );
-        }
-
         let [this, engine] = crate::versions();
         let versions = container(
             column![
-                text(this).size(10).style(theme::muted_text),
-                text(engine).size(10).style(theme::muted_text),
+                text(this).size(11).style(theme::muted_text),
+                text(engine).size(11).style(theme::muted_text),
             ]
             .spacing(2),
         )
-        .padding([0, 9])
+        .padding([4, 12])
         .id(Id::new("versions"));
 
-        side = side
-            .push(
-                scrollable(target_list)
-                    .height(Length::Fill)
-                    .style(theme::subtle_scrollable),
-            )
-            .push(h_rule())
-            .push(tools)
-            .push(h_rule())
-            .push(theme_toggle)
-            .push(versions);
+        let side = column![
+            header,
+            container(tools).padding(Padding {
+                top: 8.0,
+                right: 10.0,
+                bottom: 14.0,
+                left: 10.0,
+            }),
+            h_rule(),
+            container(sources).padding([0, 10]).height(Length::Fill),
+            h_rule(),
+            container(column![theme_toggle, versions]).padding(Padding {
+                top: 8.0,
+                right: 10.0,
+                bottom: 10.0,
+                left: 10.0,
+            }),
+        ];
 
-        container(side.padding(12))
-            .width(260)
+        container(side)
+            .width(SIDEBAR)
             .height(Length::Fill)
             .style(theme::sidebar)
             .into()
     }
 
-    /// Main text interaction screen: a welcome while nothing was
-    /// asked, and then the feed of the turns, with the composer under
-    /// either, in one place, and the preview panel at the right once a
+    /// Search: what was asked and found, one question under another,
+    /// or what is open while nothing was asked; the bar of the question
+    /// under either, in one place; and the preview at the right once a
     /// record is chosen.
     fn view_chat(&self) -> El<'_> {
-        let body: El =
-            if self.turns.is_empty() {
-                self.view_chat_welcome()
-            } else {
-                let mut feed = column![].spacing(FEED_GAP).width(Length::Fill);
-                if self.kept_sources() > 0
-                    && let Some(t) = self.target()
-                {
-                    feed = feed.push(
+        let body: El = if self.turns.is_empty() {
+            self.view_chat_welcome()
+        } else {
+            let mut feed = column![].spacing(FEED_GAP).width(Length::Fill);
+            if self.kept_sources() > 0
+                && let Some(t) = self.target()
+            {
+                feed = feed.push(
+                    container(
                         text(format!(
-                            "The questions asked of {} since the window was opened. Each source \
-                         keeps its own, and has them back when it is opened again.",
+                            "The questions asked of {} since the window was opened. Each \
+                                 source keeps its own, and has them back when it is opened again.",
                             target_name(t)
                         ))
                         .size(12)
                         .style(theme::muted_text),
-                    );
-                }
-                for (turn_idx, turn) in self.turns.iter().enumerate() {
-                    feed = feed.push(self.view_turn(turn_idx, turn));
-                }
-                scrollable(
-                    container(container(feed).max_width(760).width(Length::Fill).padding(
-                        Padding {
-                            top: 22.0,
-                            right: 20.0,
-                            bottom: FEED_END,
-                            left: 20.0,
-                        },
-                    ))
-                    .width(Length::Fill)
-                    .center_x(Length::Fill),
-                )
+                    )
+                    .padding(Padding {
+                        top: 14.0,
+                        right: SIDE,
+                        bottom: 0.0,
+                        left: SIDE,
+                    }),
+                );
+            }
+            for (turn_idx, turn) in self.turns.iter().enumerate() {
+                feed = feed.push(self.view_turn(turn_idx, turn));
+            }
+            scrollable(container(feed).padding(Padding::ZERO.bottom(FEED_END)))
                 .id(Id::new(FEED))
                 .on_scroll(|v| {
                     Message::Scrolled(Place {
@@ -1323,35 +1308,17 @@ impl App {
                 .width(Length::Fill)
                 .style(theme::subtle_scrollable)
                 .into()
-            };
+        };
 
-        let bottom_composer = container(
-            container(self.view_composer())
-                .max_width(760)
-                .width(Length::Fill),
-        )
-        .padding(Padding {
-            top: 8.0,
-            right: 20.0,
-            bottom: 18.0,
-            left: 20.0,
-        })
-        .center_x(Length::Fill);
-
-        // the composer is the second of the two whatever is above it,
-        // and the preview comes after them: neither loses its place
-        // when the other appears
-        let chat_col = column![
-            container(body).height(Length::Fill).width(Length::Fill),
-            bottom_composer
+        // the preview comes after what was found, which does not lose
+        // its place when it appears, and the bar is under both
+        let mut found = row![
+            container(body)
+                .height(Length::Fill)
+                .width(Length::FillPortion(6))
         ]
         .height(Length::Fill)
-        .width(Length::FillPortion(6));
-
-        let mut all = row![chat_col]
-            .spacing(8)
-            .height(Length::Fill)
-            .width(Length::Fill);
+        .width(Length::Fill);
         let selected = self.selected_row();
         if self.preview_open
             && let Some(record) = selected
@@ -1362,7 +1329,7 @@ impl App {
                 unread: self.selected_found().and_then(|f| f.unread(record)),
                 least: self.selected_found().and_then(|f| f.least),
             };
-            all = all.push(
+            found = found.push(v_rule()).push(
                 container(document_preview(
                     selected,
                     true,
@@ -1370,111 +1337,110 @@ impl App {
                     Some(evidence),
                     self.read(),
                 ))
-                .padding(Padding {
-                    top: 14.0,
-                    right: 16.0,
-                    bottom: 16.0,
-                    left: 0.0,
-                })
                 .width(Length::FillPortion(5))
                 .height(Length::Fill),
             );
         }
-        all.into()
+        column![found, strong_rule(), self.view_composer()]
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into()
     }
 
+    /// The source that is open, before anything is asked of it: what
+    /// its index has, once its file was checked, and what can be done.
     fn view_chat_welcome(&self) -> El<'_> {
-        let (headline, subtitle) = match self.target() {
-            Some(t) if t.is_dir() && self.unindexed() => (
-                format!("{} has no index yet", target_name(t)),
-                "A directory is searched once it has an index, which the Index view makes."
-                    .to_string(),
-            ),
-            Some(t) if t.is_dir() => (
-                format!("Search {}", target_name(t)),
-                "Ask in natural language to retrieve matching passages from this directory."
-                    .to_string(),
-            ),
-            Some(t) => (
-                format!("Query {}", target_name(t)),
-                "Enter comma-separated vector coordinates to search this index file.".to_string(),
-            ),
-            None => (
-                "What would you like to find?".to_string(),
-                "Open a folder or index file, or paste its path below to begin.".to_string(),
-            ),
+        let Some(target) = self.target() else {
+            return need_target_card(
+                "What would you like to find?",
+                "Open a folder or index file, or paste its path below to begin.",
+                false,
+            );
         };
-
-        let mut hero = column![
-            icon(Icon::Brand, 36.0, Tone::Accent),
-            text(headline).size(28),
-            text(subtitle).size(14).style(theme::secondary_text),
-        ]
-        .spacing(12)
-        .align_x(Alignment::Center)
-        .max_width(720)
-        .width(Length::Fill);
-
-        if self.target().is_none() {
-            let quick = row![
-                button(
-                    row![
-                        icon(Icon::FolderPlus, 15.0, Tone::Accent),
-                        text("Open folder").size(13),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([8, 14])
-                .style(theme::chip_button(false))
-                .on_press(Message::PickDirectory),
-                button(
-                    row![
-                        icon(Icon::FilePlus, 15.0, Tone::Secondary),
-                        text("Open index file").size(13),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([8, 14])
-                .style(theme::chip_button(false))
-                .on_press(Message::PickFile),
-            ]
-            .spacing(10);
-            hero = hero.push(quick);
-        } else if self.unindexed() {
-            hero = hero.push(self.to_index_button());
+        let name = target_name(target);
+        let directory = target.is_dir();
+        if directory && self.unindexed() {
+            return opening(
+                format!("{name} has no index yet"),
+                "A directory is searched once it has an index, which the Index view makes.",
+                self.to_index_button(),
+            );
         }
 
-        container(hero)
-            .padding(24)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+        let mut figures = column![];
+        for shown in ["Records", "Model", "Scores", "Size"] {
+            let said = self.browsed.report.iter().find(|(name, _)| name == shown);
+            if let Some((name, value)) = said {
+                figures = figures.push(h_rule()).push(
+                    row![
+                        text(name).size(14).style(theme::secondary_text).width(170),
+                        text(value)
+                            .font(theme::MONO)
+                            .size(13)
+                            .wrapping(text::Wrapping::WordOrGlyph)
+                            .width(Length::Fill),
+                    ]
+                    .padding([10, 0]),
+                );
+            }
+        }
+        if !self.browsed.report.is_empty() {
+            figures = figures.push(h_rule()).push(space().height(24));
+        }
+
+        let mut actions = row![
+            button(face(Icon::List, Tone::Secondary, "Browse the records"))
+                .padding([9, 14])
+                .style(theme::secondary_button)
+                .on_press(Message::Tab(Tab::Browser)),
+        ]
+        .spacing(8);
+        if directory {
+            let can_run = !self.busy();
+            let tone = if can_run {
+                Tone::Secondary
+            } else {
+                Tone::Muted
+            };
+            actions = actions.push(
+                container(
+                    button(face(Icon::Index, tone, "Index again"))
+                        .padding([9, 14])
+                        .style(theme::secondary_button)
+                        .on_press_maybe(can_run.then_some(Message::IndexAgain)),
+                )
+                .id(Id::new("index-again")),
+            );
+        }
+
+        let (said, description) = match directory {
+            true => (
+                format!("Search {name}"),
+                "Ask in natural language to retrieve matching passages from this directory.",
+            ),
+            false => (
+                format!("Query {name}"),
+                "Enter comma-separated vector coordinates to search this index file.",
+            ),
+        };
+        opening(said, description, column![figures, actions].into())
     }
 
     /// The button that opens the Index view, for a directory that
     /// has no index.
     fn to_index_button(&self) -> El<'_> {
         container(
-            button(
-                row![
-                    icon(Icon::Index, 14.0, Tone::OnAccent),
-                    text("Open Index").size(13),
-                ]
-                .spacing(7)
-                .align_y(Alignment::Center),
-            )
-            .padding([8, 14])
-            .style(theme::accent_button)
-            .on_press(Message::Tab(Tab::Index)),
+            button(face(Icon::Index, Tone::OnAccent, "Open Index"))
+                .padding([9, 14])
+                .style(theme::accent_button)
+                .on_press(Message::Tab(Tab::Index)),
         )
         .id(Id::new("to-index"))
         .into()
     }
 
+    /// The bar at the bottom: the source that is asked, the question
+    /// and its button, and under them what else a search takes.
     fn view_composer(&self) -> El<'_> {
         let directory = self.target().is_some_and(|t| t.is_dir());
         let placeholder = match self.target() {
@@ -1486,16 +1452,95 @@ impl App {
             }
             Some(t) if t.is_dir() => "Ask in words...",
             Some(_) => "Enter vector values, separated by commas...",
-            None => "Paste a folder or index path, or open one below...",
+            None => "Paste a folder or index path...",
         };
 
         let input = text_input(placeholder, &self.asked.query)
             .id(Id::new(COMPOSER))
             .on_input(Message::Query)
             .on_submit(Message::Search)
-            .padding([8, 6])
-            .size(15)
+            .padding([7, 0])
+            .size(16)
             .style(theme::composer_input);
+
+        // the input is the second of its row whether a source is open
+        // or not, and so keeps the keys when one is opened from it
+        let source = match self.target() {
+            Some(t) => container(
+                text(target_name(t))
+                    .font(theme::MONO)
+                    .size(14)
+                    .style(theme::accent_text)
+                    .wrapping(text::Wrapping::None),
+            )
+            .max_width(220)
+            .clip(true)
+            .padding(Padding::ZERO.right(12)),
+            None => container(space()),
+        };
+        let can_send = !self.busy();
+        let send_btn = container(
+            button(title("Search", 14.0))
+                .padding([9, 16])
+                .style(theme::accent_button)
+                .on_press_maybe(can_send.then_some(Message::Search)),
+        )
+        .padding(Padding::ZERO.left(12))
+        .id(Id::new("send-query"));
+        let ask = row![source, input, send_btn].align_y(Alignment::Center);
+
+        // what else a search takes, each a word with its icon
+        let extra = |kind: Icon, label: String, active: bool, msg: Option<Message>| {
+            let tone = match (active, &msg) {
+                (true, _) => Tone::Accent,
+                (false, Some(_)) => Tone::Secondary,
+                (false, None) => Tone::Muted,
+            };
+            button(
+                row![icon(kind, 14.0, tone), text(label).size(13)]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+            )
+            .padding([6, 8])
+            .style(theme::ghost_button(false))
+            .on_press_maybe(msg)
+        };
+
+        let mut toolbar = row![
+            container(extra(
+                Icon::Plus,
+                "New search".to_string(),
+                false,
+                Some(Message::NewSession)
+            ))
+            .id(Id::new("new-search")),
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center);
+
+        if directory {
+            let enabled = self.directory_images && !self.busy();
+            let tip = match self.directory_images {
+                true => "Search by picture (PNG or JPEG)",
+                false => "Add a projector in Index to search by picture",
+            };
+            toolbar = toolbar.push(
+                tooltip(
+                    container(extra(
+                        Icon::Image,
+                        "Picture".to_string(),
+                        self.asked.image.is_some(),
+                        enabled.then_some(Message::PickSearchImage),
+                    ))
+                    .id(Id::new("composer-pick-image")),
+                    container(text(tip).size(12))
+                        .padding([5, 9])
+                        .style(theme::tooltip_box),
+                    tooltip::Position::Top,
+                )
+                .gap(6),
+            );
+        }
 
         let set = self.asked.set();
         let custom_opts = !set.is_empty();
@@ -1506,141 +1551,53 @@ impl App {
             [(one, _), (two, _)] => format!("{one}, {two} set"),
             more => format!("{} options set", more.len()),
         };
-        let options_chip = container(
-            button(
-                row![
-                    icon(
-                        Icon::Sliders,
-                        14.0,
-                        if self.options_open || custom_opts {
-                            Tone::Accent
-                        } else {
-                            Tone::Secondary
-                        }
-                    ),
-                    text(options_label).size(12),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .padding([6, 10])
-            .style(theme::chip_button(self.options_open || custom_opts))
-            .on_press(Message::ToggleOptions),
-        )
-        .id(Id::new("toggle-options"));
-
-        let can_send = !self.busy();
-        let send_btn = container(
-            button(icon(
-                Icon::ArrowUp,
-                16.0,
-                if can_send {
-                    Tone::OnAccent
-                } else {
-                    Tone::Muted
-                },
+        toolbar = toolbar.push(
+            container(extra(
+                Icon::Sliders,
+                options_label,
+                self.options_open || custom_opts,
+                Some(Message::ToggleOptions),
             ))
-            .padding(9)
-            .style(theme::accent_button)
-            .on_press_maybe(can_send.then_some(Message::Search)),
-        )
-        .id(Id::new("send-query"));
-
-        let mut toolbar = row![
-            icon_btn(
-                Icon::FolderPlus,
-                15.0,
-                Tone::Secondary,
-                "Open folder",
-                "composer-pick-dir",
-                false,
-                Some(Message::PickDirectory),
-            ),
-            icon_btn(
-                Icon::FilePlus,
-                15.0,
-                Tone::Secondary,
-                "Open index file",
-                "composer-pick-file",
-                false,
-                Some(Message::PickFile),
-            ),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
-
-        if directory {
-            let enabled = self.directory_images && !self.busy();
-            let tip = match self.directory_images {
-                true => "Search by picture (PNG or JPEG)",
-                false => "Add a projector in Index to search by picture",
-            };
-            toolbar = toolbar.push(icon_btn(
-                Icon::Image,
-                15.0,
-                if self.asked.image.is_some() {
-                    Tone::Accent
-                } else if enabled {
-                    Tone::Secondary
-                } else {
-                    Tone::Muted
-                },
-                tip,
-                "composer-pick-image",
-                self.asked.image.is_some(),
-                enabled.then_some(Message::PickSearchImage),
-            ));
+            .id(Id::new("toggle-options")),
+        );
+        // what is set is seen while the options are closed, beside the
+        // word that clears it
+        if custom_opts && !self.options_open {
+            toolbar = toolbar.push(space().width(4)).push(
+                inline_meta(set.iter().map(|(_, shown)| shown.clone()), 12.0).push(
+                    container(
+                        button(text("Clear").size(12).style(theme::accent_text))
+                            .padding([3, 6])
+                            .style(theme::ghost_button(false))
+                            .on_press(Message::ClearOptions),
+                    )
+                    .id(Id::new("clear-options")),
+                ),
+            );
         }
 
-        toolbar = toolbar
-            .push(options_chip)
-            .push(space().width(Length::Fill))
-            .push(
-                tooltip(
-                    send_btn,
-                    container(text("Search").size(12))
-                        .padding([5, 9])
-                        .style(theme::tooltip_box),
-                    tooltip::Position::Top,
-                )
-                .gap(6),
-            );
-
-        let mut box_col = column![].spacing(8);
+        let mut bar = column![].spacing(8);
 
         if let Some(pic) = &self.asked.image {
-            let label = pic
-                .path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(str::to_string)
-                .unwrap_or_else(|| pic.path.display().to_string());
-            let preview: El<'_> = match self.query_thumb(pic.id) {
-                Some(h) => image(h.clone())
-                    .width(Length::Fixed(36.0))
-                    .height(Length::Fixed(36.0))
-                    .content_fit(iced::ContentFit::Contain)
-                    .into(),
-                None => icon(Icon::Image, 18.0, Tone::Accent),
-            };
             let clear_btn = container(
                 button(icon(Icon::Close, 12.0, Tone::Secondary))
-                    .padding(4)
+                    .padding(5)
                     .style(theme::ghost_button(false))
                     .on_press(Message::ClearSearchImage),
             )
             .id(Id::new("clear-search-image"));
-            let attachment = container(
-                row![preview, text(label).size(13), clear_btn]
-                    .spacing(8)
-                    .align_y(Alignment::Center),
-            )
-            .padding([6, 10])
-            .style(theme::code_block);
-            box_col = box_col.push(attachment);
+            bar = bar.push(
+                row![
+                    self.asked_picture(pic, 40.0),
+                    text(picture_name(pic)).size(13),
+                    clear_btn
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+            );
         }
 
-        box_col = box_col.push(input);
+        bar = bar.push(ask);
 
         if self.options_open {
             let mut opts = row![
@@ -1670,170 +1627,140 @@ impl App {
                     ),
                 );
             }
-            box_col = box_col.push(h_rule()).push(opts);
+            bar = bar.push(h_rule()).push(opts);
         }
 
-        // what is set is seen while the options are closed, as plain
-        // middot-separated text beside the action that clears it
-        if custom_opts && !self.options_open {
-            let summary = inline_meta(set.iter().map(|(_, shown)| shown.clone()), 11.5).push(
-                container(
-                    button(text("Clear").size(11.5).style(theme::accent_text))
-                        .padding([2, 6])
-                        .style(theme::ghost_button(false))
-                        .on_press(Message::ClearOptions),
-                )
-                .id(Id::new("clear-options")),
-            );
-            box_col = box_col.push(summary);
-        }
+        // the icon of the first word is under the first letter of the
+        // question
+        let bar = column![
+            container(bar).padding([0.0, SIDE]),
+            container(toolbar).padding([0.0, SIDE - 8.0]),
+        ]
+        .spacing(8);
 
-        box_col = box_col.push(toolbar);
-
-        container(box_col)
-            .padding([12, 14])
+        container(bar)
+            .padding(Padding {
+                top: 12.0,
+                right: 0.0,
+                bottom: 10.0,
+                left: 0.0,
+            })
             .width(Length::Fill)
             .style(theme::composer)
             .into()
     }
 
+    /// A picture that was asked with, small, or its icon until it was
+    /// read.
+    fn asked_picture<'a>(&'a self, pic: &'a work::QueryPicture, side: f32) -> El<'a> {
+        match self.query_thumb(pic.id) {
+            Some(h) => image(h.clone())
+                .width(Length::Fixed(side))
+                .height(Length::Fixed(side))
+                .content_fit(iced::ContentFit::Contain)
+                .into(),
+            None => icon(Icon::Image, side / 2.0, Tone::Accent),
+        }
+    }
+
+    /// A question and what was found for it, under a rule that parts it
+    /// from the one before.
     fn view_turn<'a>(&'a self, turn_idx: usize, turn: &'a Turn) -> El<'a> {
-        // User prompt bubble (right-aligned)
-        let prompt: El<'a> = match &turn.image {
-            Some(pic) => {
-                let label = pic
-                    .path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(str::to_string)
-                    .unwrap_or_else(|| pic.path.display().to_string());
-                let preview: El<'a> = match self.query_thumb(pic.id) {
-                    Some(h) => image(h.clone())
-                        .width(Length::Fixed(56.0))
-                        .height(Length::Fixed(56.0))
-                        .content_fit(iced::ContentFit::Contain)
-                        .into(),
-                    None => icon(Icon::Image, 20.0, Tone::Accent),
-                };
-                row![preview, text(label).size(14)]
-                    .spacing(10)
-                    .align_y(Alignment::Center)
-                    .into()
-            }
-            None => text(turn.query.as_str()).size(15).into(),
+        let question: El<'a> = match &turn.image {
+            Some(pic) => row![
+                self.asked_picture(pic, 56.0),
+                title(picture_name(pic), 20.0).wrapping(text::Wrapping::WordOrGlyph),
+            ]
+            .spacing(14)
+            .align_y(Alignment::Center)
+            .into(),
+            None => title(turn.query.as_str(), 20.0)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .into(),
         };
-        let mut user_col = column![prompt].spacing(6);
+        let mut head = column![question].spacing(6).width(Length::Fill);
         if !turn.set.is_empty() {
-            user_col = user_col.push(inline_meta(
+            head = head.push(inline_meta(
                 turn.set.iter().map(|(_, shown)| shown.clone()),
-                11.0,
+                13.0,
             ));
         }
+        // the device that this search was not on, whatever it found
+        if let Some(note) = &turn.note {
+            head = head.push(device_gone(note));
+        }
 
-        let user_row = row![
-            space().width(Length::FillPortion(2)),
-            container(user_col)
-                .padding([11, 15])
-                .style(theme::user_bubble)
-                .max_width(560),
-        ]
-        .width(Length::Fill);
-
-        // Response block (left-aligned)
-        let response: El = match &turn.outcome {
-            TurnOutcome::Searching => glow("Searching...", 13.0, self.pace(Pace::Busy)),
-            TurnOutcome::Error(err) => container(
-                row![
-                    icon(Icon::Alert, 16.0, Tone::Danger),
-                    text(err.as_str()).size(13).style(theme::danger_text),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding([10, 14])
-            .width(Length::Fill)
-            .style(|t| theme::status_banner(t, BannerKind::Danger))
-            .into(),
-            TurnOutcome::NoIndex => container(
+        let mut under: Option<El> = None;
+        head = match &turn.outcome {
+            TurnOutcome::Searching => head.push(glow("Searching...", 13.0, self.pace(Pace::Busy))),
+            TurnOutcome::Error(err) => head.push(notice(err.as_str(), BannerKind::Danger)),
+            TurnOutcome::NoIndex => head.push(
                 column![
-                    row![
-                        icon(Icon::Index, 16.0, Tone::Accent),
-                        text("This directory has no index yet, so nothing of it was searched.")
-                            .size(13),
-                    ]
-                    .spacing(8)
-                    .align_y(Alignment::Center),
+                    text("This directory has no index yet, so nothing of it was searched.")
+                        .size(14),
                     text(
                         "The Index view makes one: it reads the files, and a model turns \
                          their passages into vectors. Ask again when it is done."
                     )
-                    .size(12)
+                    .size(13)
+                    .line_height(1.4)
                     .style(theme::secondary_text),
+                    space().height(4),
                     self.to_index_button(),
                 ]
-                .spacing(8),
-            )
-            .padding([12, 14])
-            .width(Length::Fill)
-            .style(theme::card)
-            .into(),
-            TurnOutcome::Results(found) => self.view_found(turn_idx, turn, found),
+                .spacing(6),
+            ),
+            TurnOutcome::Results(found) => {
+                under = Some(self.view_records(turn_idx, turn, found));
+                self.view_found(head, turn_idx, turn, found)
+            }
         };
 
-        let mut all = column![user_row].spacing(12).width(Length::Fill);
-        // the device that this search was not on, whatever it found
-        if let Some(note) = &turn.note {
-            all = all.push(device_gone(note));
-        }
-        all.push(response).into()
+        column![]
+            .push((turn_idx > 0).then(h_rule))
+            .push(container(head).padding(Padding {
+                top: 18.0,
+                right: SIDE,
+                bottom: 14.0,
+                left: SIDE,
+            }))
+            .push(under)
+            .width(Length::Fill)
+            .into()
     }
 
-    /// What a search found: how many, of which model and how a score
-    /// is read, what the refresh did, and the records.
-    fn view_found<'a>(&'a self, turn_idx: usize, turn: &'a Turn, found: &'a Found) -> El<'a> {
-        let shown = found.rows.len()
-            + if turn.below_shown {
-                found.below.len()
-            } else {
-                0
-            };
-        let summary_label = match shown {
-            0 => "No matching records found.".to_string(),
-            n => format!(
-                "{} matching {}",
-                n,
-                if n == 1 { "record" } else { "records" }
-            ),
-        };
-        let mut block = column![
-            row![
-                icon(Icon::Brand, 16.0, Tone::Accent),
-                text(summary_label).size(13).style(theme::secondary_text),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        ]
-        .spacing(8)
-        .width(Length::Fill);
+    /// What is said of a search under its question: how many records
+    /// were found and by which model, what the refresh did, and what
+    /// the index has not.
+    fn view_found<'a>(
+        &'a self,
+        mut head: Column<'a, Message>,
+        turn_idx: usize,
+        turn: &'a Turn,
+        found: &'a Found,
+    ) -> Column<'a, Message> {
+        let shown = listed(turn, found);
+        head = head.push(match shown {
+            0 => text("No matching records found.")
+                .size(13)
+                .style(theme::secondary_text)
+                .into(),
+            n => {
+                let counted = format!("{n} matching {}", if n == 1 { "record" } else { "records" });
+                let model = match found.model.as_str() {
+                    "" => None,
+                    m => Some(target_name(std::path::Path::new(m))),
+                };
+                El::from(inline_meta([counted].into_iter().chain(model), 13.0).wrap())
+            }
+        });
 
         if found.refresh == Refresh::Busy {
-            block = block.push(
-                container(
-                    row![
-                        icon(Icon::Alert, 13.0, Tone::Danger),
-                        text(
-                            "Another program was writing the index, so it was not refreshed: \
-                             these are of the index as it was published last."
-                        )
-                        .size(12),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([6, 10])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-            );
+            head = head.push(notice(
+                "Another program was writing the index, so it was not refreshed: these are of \
+                 the index as it was published last.",
+                BannerKind::Neutral,
+            ));
         }
 
         // the files that the index has no record of because they
@@ -1841,112 +1768,56 @@ impl App {
         // nothing for that
         let skipped = found.skipped_lines();
         if !skipped.is_empty() {
-            block = block.push(
-                container(
-                    column![
-                        row![
-                            icon(Icon::Alert, 13.0, Tone::Danger),
-                            text(work::could_not_be_read(skipped.len())).size(12),
-                        ]
-                        .spacing(7)
-                        .align_y(Alignment::Center),
-                        unread_list(skipped, "search-unread"),
-                    ]
-                    .spacing(6),
-                )
-                .padding([6, 10])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-            );
+            head = head
+                .push(notice(
+                    work::could_not_be_read(skipped.len()),
+                    BannerKind::Neutral,
+                ))
+                .push(unread_list(skipped, "search-unread"));
         }
 
         // the pictures that the index has no record of for the lack
         // of a projector: said on the turn, which may have found
         // nothing for that
         if found.images_skipped > 0 {
-            block = block.push(
-                container(
-                    row![
-                        icon(Icon::Alert, 13.0, Tone::Danger),
-                        text(format!(
-                            "{} Name one in the field of the projector of the Index view, \
-                             and index the directory again.",
-                            work::pictures_left_out(found.images_skipped)
-                        ))
-                        .size(12),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([6, 10])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-            );
+            head = head.push(notice(
+                format!(
+                    "{} Name one in the field of the projector of the Index view, and index the \
+                     directory again.",
+                    work::pictures_left_out(found.images_skipped)
+                ),
+                BannerKind::Neutral,
+            ));
         }
 
         // the recordings and the videos of which the index has not
         // what is said, for the lack of a model of speech
         if found.speech_skipped > 0 {
-            block = block.push(
-                container(
-                    row![
-                        icon(Icon::Alert, 13.0, Tone::Danger),
-                        text(format!(
-                            "{} {}",
-                            work::recordings_left_out(found.speech_skipped),
-                            match work::hears() {
-                                true =>
-                                    "Name one in the field of the model of speech of the Index \
-                                     view, and index the directory again.",
-                                false =>
-                                    "This aildb-desktop was built without the engine of speech.",
-                            }
-                        ))
-                        .size(12),
-                    ]
-                    .spacing(7)
-                    .align_y(Alignment::Center),
-                )
-                .padding([6, 10])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-            );
+            head = head.push(notice(
+                format!(
+                    "{} {}",
+                    work::recordings_left_out(found.speech_skipped),
+                    match work::hears() {
+                        true =>
+                            "Name one in the field of the model of speech of the Index view, and \
+                             index the directory again.",
+                        false => "This aildb-desktop was built without the engine of speech.",
+                    }
+                ),
+                BannerKind::Neutral,
+            ));
         }
 
         // the tracks of recordings and videos that the index has a
         // part of alone: a search finds nothing of the rest
         let tracks = found.incomplete_lines();
         if !tracks.is_empty() {
-            block = block.push(
-                container(
-                    column![
-                        row![
-                            icon(Icon::Alert, 13.0, Tone::Danger),
-                            text(work::not_read_whole(tracks.len())).size(12),
-                        ]
-                        .spacing(7)
-                        .align_y(Alignment::Center),
-                        unread_list(tracks, "search-incomplete"),
-                    ]
-                    .spacing(6),
-                )
-                .padding([6, 10])
-                .width(Length::Fill)
-                .style(|t| theme::status_banner(t, BannerKind::Neutral)),
-            );
-        }
-
-        // how a score is read, once: under the turn that is last
-        if shown > 0 && turn_idx + 1 == self.turns.len() {
-            let model = match found.model.as_str() {
-                "" => String::new(),
-                m => format!("Model: {}. ", target_name(std::path::Path::new(m))),
-            };
-            block = block.push(
-                text(format!("{model}{}", found.score_line()))
-                    .size(11)
-                    .style(theme::muted_text),
-            );
+            head = head
+                .push(notice(
+                    work::not_read_whole(tracks.len()),
+                    BannerKind::Neutral,
+                ))
+                .push(unread_list(tracks, "search-incomplete"));
         }
 
         // nothing is near enough: said, with the nearest of what is
@@ -1964,26 +1835,28 @@ impl App {
                     work::counted(found.below.len() as u64, "record")
                 ),
             };
-            block = block.push(
-                container(
-                    column![
-                        text(said).size(12),
-                        container(
-                            button(text("Show them anyway").size(12))
-                                .padding([5, 10])
-                                .style(theme::chip_button(false))
-                                .on_press(Message::ShowBelow(turn_idx)),
-                        )
-                        .id(Id::from(format!("show-below-{turn_idx}"))),
-                    ]
-                    .spacing(8),
-                )
-                .padding([10, 14])
-                .width(Length::Fill)
-                .style(theme::card),
+            head = head.push(
+                column![
+                    text(said).size(13).line_height(1.4),
+                    container(
+                        button(title("Show them anyway", 13.0))
+                            .padding([6, 11])
+                            .style(theme::secondary_button)
+                            .on_press(Message::ShowBelow(turn_idx)),
+                    )
+                    .id(Id::from(format!("show-below-{turn_idx}"))),
+                ]
+                .spacing(8),
             );
         }
+        head
+    }
 
+    /// The records of a search, a line of the list each: its rank, what
+    /// it is and says, and its score, the ranks and the scores under one
+    /// another. How a score is read is said once, under the last search.
+    fn view_records<'a>(&'a self, turn_idx: usize, turn: &'a Turn, found: &'a Found) -> El<'a> {
+        let mut list = column![].width(Length::Fill);
         let below = turn.below_shown.then_some(&found.below);
         for (row_idx, r) in found
             .rows
@@ -1991,98 +1864,116 @@ impl App {
             .chain(below.into_iter().flatten())
             .enumerate()
         {
+            list = list.push(h_rule());
             if row_idx == found.rows.len() {
-                block = block.push(
-                    text("Below the least score that was asked for:")
-                        .size(12)
-                        .style(theme::muted_text),
-                );
+                list = list
+                    .push(
+                        container(
+                            text("Below the least score that was asked for:")
+                                .size(13)
+                                .style(theme::muted_text),
+                        )
+                        .padding([10.0, SIDE]),
+                    )
+                    .push(h_rule());
             }
             let selected = self.preview_open
                 && self.active_turn == Some(turn_idx)
                 && self.selected == Some(row_idx);
+            let style = |other: fn(&iced::Theme) -> text::Style| match selected {
+                true => theme::accent_text,
+                false => other,
+            };
 
-            let top = row![
-                text(format!("#{}", r.rank))
-                    .font(theme::MONO)
-                    .size(12)
-                    .style(if selected {
-                        theme::accent_text
-                    } else {
-                        theme::muted_text
-                    }),
-                text(r.title())
-                    .size(14)
-                    .wrapping(text::Wrapping::WordOrGlyph)
-                    .width(Length::Fill),
-                text(found.score(r.score))
-                    .font(theme::MONO)
-                    .size(12)
-                    .style(if selected {
-                        theme::accent_text
-                    } else {
-                        theme::secondary_text
-                    }),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center);
-
-            let mut card_col = column![top].spacing(6);
-            // a picture drawn small, once it was made so
-            let thumb = self.thumb(r);
-
+            let mut said = column![title(r.title(), 15.0).wrapping(text::Wrapping::WordOrGlyph)]
+                .spacing(3)
+                .width(Length::Fill);
             let mut tags = r.tags();
             if let Some(unread) = found.unread(r) {
                 tags.push(format!("{} not read", work::pages(unread)));
             }
             if !tags.is_empty() {
-                card_col = card_col.push(
-                    text(
-                        tags.into_iter()
-                            .take(5)
-                            .collect::<Vec<_>>()
-                            .join("  \u{b7}  "),
-                    )
-                    .size(11)
-                    .style(theme::muted_text),
+                tags.truncate(5);
+                said = said.push(
+                    text(tags.join("  \u{b7}  "))
+                        .size(12)
+                        .style(theme::muted_text),
+                );
+            }
+            let snippet = r.text.as_deref().map(snippet).unwrap_or_default();
+            if !snippet.is_empty() {
+                // code has the letters of code
+                let prose = r.shown().is_none_or(|(_, prose)| prose);
+                let (font, size) = match prose {
+                    true => (theme::SANS, 13),
+                    false => (theme::MONO, 12),
+                };
+                said = said.push(
+                    text(snippet)
+                        .font(font)
+                        .size(size)
+                        .line_height(1.45)
+                        .style(theme::secondary_text),
                 );
             }
 
-            if let Some(raw) = &r.text {
-                let preview_text = snippet(raw);
-                if !preview_text.is_empty() {
-                    card_col = card_col.push(
-                        text(preview_text)
-                            .font(theme::MONO)
-                            .size(12)
-                            .style(theme::secondary_text)
-                            .line_height(1.4),
-                    );
-                }
-            }
-
-            let card: El = match thumb {
-                Some(small) => row![
-                    image(small.clone())
-                        .content_fit(iced::ContentFit::Contain)
-                        .width(Length::Fixed(64.0))
-                        .height(Length::Fixed(64.0)),
-                    card_col.width(Length::Fill),
-                ]
-                .spacing(12)
-                .align_y(Alignment::Center)
-                .into(),
-                None => card_col.into(),
+            // a score that is written with all its digits takes the
+            // room it needs
+            let score = found.score(r.score);
+            let room = match score.len() {
+                ..=6 => Length::Fixed(52.0),
+                _ => Length::Shrink,
             };
-            block = block.push(
-                button(card)
-                    .padding([11, 14])
+            let line = row![
+                text(r.rank.to_string())
+                    .font(theme::MONO)
+                    .size(13)
+                    .style(style(theme::muted_text))
+                    .width(24)
+            ]
+            // a picture drawn small, once it was made so
+            .push(self.thumb(r).map(|small| {
+                image(small.clone())
+                    .content_fit(iced::ContentFit::Contain)
+                    .width(Length::Fixed(64.0))
+                    .height(Length::Fixed(64.0))
+            }))
+            .push(said)
+            .push(
+                text(score)
+                    .font(theme::MONO)
+                    .size(13)
+                    .style(style(theme::secondary_text))
+                    .align_x(Alignment::End)
+                    .width(room),
+            )
+            .spacing(10);
+            list = list.push(
+                button(line)
+                    .padding([12.0, SIDE])
                     .width(Length::Fill)
-                    .style(theme::result_card_button(selected))
+                    .style(theme::result_row(selected))
                     .on_press(Message::SelectResult(turn_idx, row_idx)),
             );
         }
-        block.into()
+        // the search after it begins with a rule of its own
+        if listed(turn, found) > 0 && turn_idx + 1 == self.turns.len() {
+            list = list.push(h_rule()).push(
+                container(
+                    text(found.score_line())
+                        .size(12)
+                        .line_height(1.4)
+                        .style(theme::muted_text),
+                )
+                .padding(Padding {
+                    top: 11.0,
+                    right: SIDE,
+                    bottom: 0.0,
+                    left: SIDE,
+                }),
+            );
+        }
+        list.into()
     }
 
     fn view_index(&self) -> El<'_> {
@@ -2720,7 +2611,7 @@ impl App {
                     .align_y(Alignment::Center),
                 )
                 .padding([6, 11])
-                .style(theme::chip_button(copied))
+                .style(theme::toggle_button(copied))
                 .on_press(Message::Copy(i)),
             )
             .id(Id::from(format!("copy-{i}")));
@@ -2758,16 +2649,5 @@ impl App {
 
 /// Why the device that was chosen is not the one that computes.
 fn device_gone(why: &str) -> El<'_> {
-    container(
-        row![
-            icon(Icon::Alert, 13.0, Tone::Danger),
-            text(why).size(12).width(Length::Fill),
-        ]
-        .spacing(7)
-        .align_y(Alignment::Center),
-    )
-    .padding([6, 10])
-    .width(Length::Fill)
-    .style(|t| theme::status_banner(t, BannerKind::Neutral))
-    .into()
+    notice(why, BannerKind::Neutral)
 }

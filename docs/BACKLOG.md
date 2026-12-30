@@ -622,3 +622,8 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   that asks for a frame only while the light is there, and `still` of
   `gui.json`, with which nothing moves
   ([page](../.agents/knowledge/architecture/window.md)).
+- [x] Search as a list of records under a question (2026-12-30): rows
+  between rules, a bar for the question, the tools over the sources,
+  and what the index of a source has before anything is asked of it
+  (`tests/window_search.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).

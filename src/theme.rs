@@ -168,16 +168,21 @@ pub fn hairline(theme: &Theme) -> container::Style {
     }
 }
 
+/// The rule over what is docked at the bottom of a view.
+pub fn strong_hairline(theme: &Theme) -> container::Style {
+    let t = tokens_of(theme);
+    container::Style {
+        background: Some(Background::Color(t.border_strong)),
+        ..Default::default()
+    }
+}
+
+/// What is docked at the bottom of a view: the bar of the question.
 pub fn composer(theme: &Theme) -> container::Style {
     let t = tokens_of(theme);
     container::Style {
         background: Some(Background::Color(t.surface)),
         text_color: Some(t.text),
-        border: Border {
-            color: t.border_strong,
-            width: 1.0,
-            radius: RADIUS.into(),
-        },
         ..Default::default()
     }
 }
@@ -211,32 +216,7 @@ pub fn code_block(theme: &Theme) -> container::Style {
 }
 
 pub fn preview_panel(theme: &Theme) -> container::Style {
-    let t = tokens_of(theme);
-    container::Style {
-        background: Some(Background::Color(t.surface)),
-        text_color: Some(t.text),
-        border: Border {
-            color: t.border,
-            width: 1.0,
-            radius: RADIUS.into(),
-        },
-        ..Default::default()
-    }
-}
-
-/// The question of a turn.
-pub fn user_bubble(theme: &Theme) -> container::Style {
-    let t = tokens_of(theme);
-    container::Style {
-        background: Some(Background::Color(t.surface_alt)),
-        text_color: Some(t.text),
-        border: Border {
-            color: t.border,
-            width: 1.0,
-            radius: RADIUS.into(),
-        },
-        ..Default::default()
-    }
+    composer(theme)
 }
 
 /// A cell of the headings of a grid, which stay over its rows.
@@ -258,21 +238,17 @@ pub fn grid_marked(theme: &Theme) -> container::Style {
     }
 }
 
+/// The color of what a person has to know: no box, since a triangle is
+/// before the words.
 pub fn status_banner(theme: &Theme, kind: BannerKind) -> container::Style {
     let t = tokens_of(theme);
-    let (bg, border, fg) = match kind {
-        BannerKind::Neutral => (t.surface_alt, t.border, t.text_secondary),
-        BannerKind::Success => (t.success_soft, Color::TRANSPARENT, t.success),
-        BannerKind::Danger => (t.danger_soft, Color::TRANSPARENT, t.danger),
+    let color = match kind {
+        BannerKind::Neutral => t.text_secondary,
+        BannerKind::Success => t.success,
+        BannerKind::Danger => t.danger,
     };
     container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(fg),
-        border: Border {
-            color: border,
-            width: 1.0,
-            radius: RADIUS.into(),
-        },
+        text_color: Some(color),
         ..Default::default()
     }
 }
@@ -340,7 +316,10 @@ pub fn secondary_button(theme: &Theme, status: button::Status) -> button::Style 
         background: Some(Background::Color(bg)),
         text_color: fg,
         border: Border {
-            color: t.border,
+            color: match status {
+                button::Status::Disabled => t.border,
+                _ => t.border_strong,
+            },
             width: 1.0,
             radius: RADIUS.into(),
         },
@@ -348,7 +327,7 @@ pub fn secondary_button(theme: &Theme, status: button::Status) -> button::Style 
     }
 }
 
-pub fn chip_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn toggle_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tokens_of(theme);
         let (bg, border, fg) = if active {
@@ -358,8 +337,8 @@ pub fn chip_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::S
                 button::Status::Hovered | button::Status::Pressed => {
                     (t.surface_hover, t.border_strong, t.text)
                 }
-                button::Status::Disabled => (Color::TRANSPARENT, t.border, t.text_muted),
-                button::Status::Active => (t.surface_alt, t.border, t.text_secondary),
+                button::Status::Disabled => (t.surface_alt, t.border, t.text_muted),
+                button::Status::Active => (t.surface, t.border_strong, t.text),
             }
         };
         button::Style {
@@ -467,29 +446,17 @@ pub fn nav_item(active: bool) -> impl Fn(&Theme, button::Status) -> button::Styl
     }
 }
 
-pub fn result_card_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn result_row(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tokens_of(theme);
-        let bg = match status {
-            button::Status::Hovered | button::Status::Pressed => t.surface_alt,
-            _ => t.surface,
-        };
-        let border_color = if selected {
-            t.accent
-        } else {
-            match status {
-                button::Status::Hovered | button::Status::Pressed => t.border_strong,
-                _ => t.border,
-            }
+        let bg = match (selected, status) {
+            (true, _) => Some(t.surface),
+            (false, button::Status::Hovered | button::Status::Pressed) => Some(t.surface_alt),
+            (false, _) => None,
         };
         button::Style {
-            background: Some(Background::Color(bg)),
+            background: bg.map(Background::Color),
             text_color: t.text,
-            border: Border {
-                color: border_color,
-                width: if selected { 1.5 } else { 1.0 },
-                radius: RADIUS.into(),
-            },
             ..Default::default()
         }
     }
@@ -517,11 +484,10 @@ pub fn field_input(theme: &Theme, status: text_input::Status) -> text_input::Sty
     let t = tokens_of(theme);
     let border_color = match status {
         text_input::Status::Focused { .. } => t.accent,
-        text_input::Status::Hovered => t.border_strong,
-        _ => t.border,
+        _ => t.border_strong,
     };
     text_input::Style {
-        background: Background::Color(t.surface_alt),
+        background: Background::Color(t.surface),
         border: Border {
             color: border_color,
             width: 1.0,

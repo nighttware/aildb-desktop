@@ -226,6 +226,8 @@ pub enum Message {
     Integers(bool),
     Device(work::Device),
     RunIndex,
+    /// The Index view opened and a run of it begun, from Search.
+    IndexAgain,
     StopIndex,
     /// How far a run of the index is, and how it ended: the run, by
     /// its number, and what it said.
@@ -1713,6 +1715,10 @@ impl App {
                     self.engines.forget();
                     self.save();
                 }
+            }
+            Message::IndexAgain => {
+                let shown = self.update(Message::Tab(Tab::Index));
+                return Task::batch([shown, self.update(Message::RunIndex)]);
             }
             Message::RunIndex => {
                 let Some(dir) = self.target().filter(|t| t.is_dir()).map(Path::to_path_buf) else {
