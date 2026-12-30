@@ -336,6 +336,24 @@ the executable of aildb, and holds here. It waits for review.
   right and the turns of each source are the same. Rejected: buttons
   that open a source in the composer, which the sidebar and the view
   without a source have. Waits for review.
+- **A question that is asked is held at the top of the feed**
+  (2026-12-30). The feed went to a new turn only when it was at its
+  end. The records of a question are more than the window has room for,
+  and a person who read them from the first was not at the end: the
+  next question was added out of view. Whoever sends a question is now
+  shown it, wherever the feed was. Its place was computed from the
+  height the feed had said last; it is now asked of the widgets as
+  they are laid out (`feed::go`), when the question is sent and when
+  its records are there. The last turn has at the least the height of
+  the feed, so that its question is at the top with one record too.
+  And the question is drawn at the top while its records are scrolled
+  (`feed::Topic`), so that what is read has its question over it, also
+  where a turn above has changed its height. A question higher than a
+  third of the feed is not held, since it would hide its records.
+  Rejected: the widget `float` of iced, which draws the question in
+  an overlay, through which a record under it is pressed; and the
+  newest question first, which turns the order of the feed around.
+  Waits for review.
 - **The other views are lines and forms on the whole width**
   (2026-12-30), as Search is. Index and Build are forms of parts, a
   title at the left and its inputs beside it, over a bar that has the

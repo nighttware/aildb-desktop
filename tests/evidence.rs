@@ -446,41 +446,17 @@ fn what_ended_is_said_in_the_view_of_its_tool() {
     assert_eq!(app.shown_status(), &Status::Idle);
 }
 
+/// The place of the feed is kept while another tool is open and while
+/// the sidebar is hidden. `tests/window_feed.rs` has where it goes.
 #[test]
-fn the_feed_follows_a_new_turn_from_its_end_alone() {
+fn the_feed_keeps_its_place_through_another_tool() {
     let _alone = alone();
     let top = tempfile::tempdir().unwrap();
     let file = built(top.path(), "angles", "cosine");
     let mut app = App::new(None);
     open(&mut app, &file);
-    // all of the feed is seen: it follows
-    send(&mut app, [Message::Query("1,0".into()), Message::Search]);
-    assert_eq!(app.following(), Some(0.0));
-    let (session, found) = (app.session, work::search_file(&file, &app.asked));
-    send(&mut app, [Message::Found(session, found)]);
-    assert_eq!(app.following(), None);
-
-    // at its end, it goes to where the new turn begins: the end of
-    // what it showed before
-    let at_end = Place {
-        offset: 500.0,
-        height: 400.0,
-        content: 900.0,
-    };
-    send(
-        &mut app,
-        [
-            Message::Scrolled(at_end),
-            Message::Query("0,1".into()),
-            Message::Search,
-        ],
-    );
-    let top_of_turn = app.following().unwrap();
-    assert!((880.0..=900.0).contains(&top_of_turn), "{top_of_turn}");
-    let (session, found) = (app.session, work::search_file(&file, &app.asked));
-    send(&mut app, [Message::Found(session, found)]);
-
-    // a person who reads above is left where they are
+    send(&mut app, [Message::Query("1,0".into())]);
+    search(&mut app);
     let above = Place {
         offset: 100.0,
         height: 400.0,
@@ -490,19 +466,6 @@ fn the_feed_follows_a_new_turn_from_its_end_alone() {
         &mut app,
         [
             Message::Scrolled(above),
-            Message::Query("1,1".into()),
-            Message::Search,
-        ],
-    );
-    assert_eq!(app.following(), None);
-    let (session, found) = (app.session, work::search_file(&file, &app.asked));
-    send(&mut app, [Message::Found(session, found)]);
-    assert_eq!(app.place, Some(above));
-    // and the place is kept while another tool is open and while
-    // the sidebar is hidden
-    send(
-        &mut app,
-        [
             Message::Tab(Tab::Build),
             Message::Tab(Tab::Search),
             Message::ToggleSidebar,

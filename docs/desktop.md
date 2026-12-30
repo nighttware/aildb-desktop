@@ -188,9 +188,11 @@ Under the last turn a line says how a score is
 read: a similarity, which compares the results of one model and one
 collection, and no probability; for the cosine, 1 is the most in
 theory, and a score can pass it by a last digit, since its sums are
-rounded. The feed goes to a new turn when it
-was at its end and keeps its place when an older turn was being read;
-it keeps it too when another tool is opened and when the sidebar is
+rounded. A question that is asked is taken to the top of the feed,
+wherever the feed was, when it is sent and again when its records are
+there, and stays at the top while they are scrolled. A question that
+would take more than a third of the feed is scrolled with them. The
+feed keeps its place when another tool is opened and when the sidebar is
 collapsed. With a least score, a turn none of whose results reaches
 it says that nothing was found above it, and `Show them anyway` lists
 the ranked results below. A score is written with three decimals,
@@ -474,6 +476,10 @@ page and beside a dark one.
 `tests/window_search.rs` draws the source before and after its file was
 checked, presses `New search` and `Index again`, and looks at the
 columns of the records.
+`tests/window_feed.rs` asks one question after another and does the
+tasks that the state gives on the widgets: where each question is seen,
+that it stays while its records are scrolled, and that nothing is
+pressed through it.
 `tests/window_score.rs` draws a search whose nearest record is below
 its least score. Each test that draws the window is a file of its
 own, and so a process of its own: two renderers at a time in one

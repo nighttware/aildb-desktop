@@ -644,3 +644,8 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The agreement of NVIDIA in a box of 230 points (2026-12-30),
   where it was 104 and showed four lines
   ([page](../.agents/knowledge/architecture/installer.md)).
+- [x] A question that is asked is taken to the top of the feed and
+  held there over its records (2026-12-30), where it was added out of
+  view of a person who read the ones before
+  (`tests/window_feed.rs`;
+  [page](../.agents/knowledge/architecture/window.md)).

@@ -5,10 +5,11 @@
 
 use iced::widget::{
     Column, Id, button, checkbox, column, container, image, mouse_area, pick_list, progress_bar,
-    row, scrollable, space, text, text_input, tooltip,
+    responsive, row, scrollable, space, text, text_input, tooltip,
 };
 use iced::{Alignment, Element, Length, Padding};
 
+use crate::feed;
 use crate::glow::{Pace, glow};
 use crate::icons::{Icon, Tone, icon};
 use crate::settings::Tab;
@@ -1335,44 +1336,53 @@ impl App {
         let body: El = if self.turns.is_empty() {
             self.view_chat_welcome()
         } else {
-            let mut feed = column![].spacing(FEED_GAP).width(Length::Fill);
-            if self.kept_sources() > 0
-                && let Some(t) = self.target()
-            {
-                feed = feed.push(
-                    container(
-                        text(format!(
-                            "The questions asked of {} since the window was opened. Each \
+            responsive(move |seen| {
+                let mut feed = column![].spacing(FEED_GAP).width(Length::Fill);
+                if self.kept_sources() > 0
+                    && let Some(t) = self.target()
+                {
+                    feed = feed.push(
+                        container(
+                            text(format!(
+                                "The questions asked of {} since the window was opened. Each \
                                  source keeps its own, and has them back when it is opened again.",
-                            target_name(t)
-                        ))
-                        .size(12)
-                        .style(theme::muted_text),
-                    )
-                    .padding(Padding {
-                        top: 14.0,
-                        right: SIDE,
-                        bottom: 0.0,
-                        left: SIDE,
-                    }),
-                );
-            }
-            for (turn_idx, turn) in self.turns.iter().enumerate() {
-                feed = feed.push(self.view_turn(turn_idx, turn));
-            }
-            scrollable(container(feed).padding(Padding::ZERO.bottom(FEED_END)))
-                .id(Id::new(FEED))
-                .on_scroll(|v| {
-                    Message::Scrolled(Place {
-                        offset: v.absolute_offset().y,
-                        height: v.bounds().height,
-                        content: v.content_bounds().height,
+                                target_name(t)
+                            ))
+                            .size(12)
+                            .style(theme::muted_text),
+                        )
+                        .padding(Padding {
+                            top: 14.0,
+                            right: SIDE,
+                            bottom: 0.0,
+                            left: SIDE,
+                        }),
+                    );
+                }
+                for (turn_idx, turn) in self.turns.iter().enumerate() {
+                    // the question asked last can be at the top of the
+                    // feed; the first of all is there by itself
+                    let last = turn_idx > 0 && turn_idx + 1 == self.turns.len();
+                    let least = if last { seen.height - FEED_END } else { 0.0 };
+                    feed = feed.push(
+                        container(self.view_turn(turn_idx, turn, least)).id(feed::turn(turn_idx)),
+                    );
+                }
+                scrollable(container(feed).padding(Padding::ZERO.bottom(FEED_END)))
+                    .id(Id::new(FEED))
+                    .on_scroll(|v| {
+                        Message::Scrolled(Place {
+                            offset: v.absolute_offset().y,
+                            height: v.bounds().height,
+                            content: v.content_bounds().height,
+                        })
                     })
-                })
-                .height(Length::Fill)
-                .width(Length::Fill)
-                .style(theme::subtle_scrollable)
-                .into()
+                    .height(Length::Fill)
+                    .width(Length::Fill)
+                    .style(theme::subtle_scrollable)
+                    .into()
+            })
+            .into()
         };
 
         // the preview comes after what was found, which does not lose
@@ -1730,7 +1740,7 @@ impl App {
 
     /// A question and what was found for it, under a rule that parts it
     /// from the one before.
-    fn view_turn<'a>(&'a self, turn_idx: usize, turn: &'a Turn) -> El<'a> {
+    fn view_turn<'a>(&'a self, turn_idx: usize, turn: &'a Turn, least: f32) -> El<'a> {
         let question: El<'a> = match &turn.image {
             Some(pic) => row![
                 self.asked_picture(pic, 56.0),
@@ -1743,7 +1753,18 @@ impl App {
                 .wrapping(text::Wrapping::WordOrGlyph)
                 .into(),
         };
-        let mut head = column![question].spacing(6).width(Length::Fill);
+        // what stays at the top of the feed over the records
+        let question = column![]
+            .push((turn_idx > 0).then(h_rule))
+            .push(container(question).padding(Padding {
+                top: 18.0,
+                right: SIDE,
+                bottom: 10.0,
+                left: SIDE,
+            }))
+            .width(Length::Fill);
+
+        let mut head = column![].spacing(6).width(Length::Fill);
         if !turn.set.is_empty() {
             head = head.push(inline_meta(
                 turn.set.iter().map(|(_, shown)| shown.clone()),
@@ -1781,17 +1802,15 @@ impl App {
             }
         };
 
-        column![]
-            .push((turn_idx > 0).then(h_rule))
-            .push(container(head).padding(Padding {
-                top: 18.0,
-                right: SIDE,
-                bottom: 14.0,
-                left: SIDE,
-            }))
-            .push(under)
-            .width(Length::Fill)
-            .into()
+        let found = column![container(head).padding(Padding {
+            top: 0.0,
+            right: SIDE,
+            bottom: 14.0,
+            left: SIDE,
+        })]
+        .push(under)
+        .width(Length::Fill);
+        feed::topic(question, found, least).into()
     }
 
     /// What is said of a search under its question: how many records
