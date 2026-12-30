@@ -604,3 +604,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   install, interactive maintenance retry, and uninstall-then-reinstall
   with the same MSI (`docs/install.md`, `installer/tests/payload.rs`,
   `installer/tests/detect_external.rs`, `installer/tests/windows_msi.rs`).
+- [x] Name the engine by the tag `v0.4.1` (2026-12-30): `Cargo.toml`
+  and `installer/Cargo.toml` name `tag = "v0.4.1"` (merge `2b05e97`
+  of pull request 71 of aildb), taking the place of revision
+  `08425f6`.

@@ -74,9 +74,9 @@ package, in a repository of its own, under the rules of aildb.
   for the archives of aildb on that day. Rejected: payloads without
   the decoders, whose command `aildb` would give other records of a
   directory than the archive of aildb of the same version.
-- **Engine revision during `version-0.2.1`** (2026-12-29).
-  `Cargo.toml` and `installer/Cargo.toml` name revision `08425f6` of
-  `aildb`'s `version-0.4.1` branch (pull request 71), which adds
-  `Texts::query_image`, `Texts::open_matching` and
-  `index::read_picture`. Once `v0.4.1` is merged and tagged, both
-  manifests switch to `tag = "v0.4.1"`.
+- **Engine tag `v0.4.1` for `version-0.2.1`** (2026-12-30).
+  `Cargo.toml` and `installer/Cargo.toml` name `tag = "v0.4.1"`, the
+  merge `2b05e97` of pull request 71 of `aildb` (which adds
+  `Texts::query_image`, `Texts::open_matching`,
+  `Texts::open_matching_image` and `index::read_picture`), replacing
+  revision `08425f6` of `version-0.4.1` once the tag was given.
