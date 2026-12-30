@@ -47,8 +47,11 @@ fn msi_wxs_allows_relaunch_and_records_cleanup_metadata() {
     assert!(wxs.contains(r#"Name="ProductCode" Type="string" Value="[ProductCode]""#));
     assert!(wxs.contains(r#"Name="SetupDir" Type="string" Value="[SETUPDIR]""#));
 
-    // interactive maintenance reopens setup while quiet installs,
-    // removals, and upgrades stay excluded
+    // interactive installs, maintenance re-runs and the incoming
+    // package of an interactive major upgrade launch setup, while
+    // quiet installs (UILevel <= 2), removals (REMOVE) and removal of
+    // the previous package during a major upgrade
+    // (UPGRADINGPRODUCTCODE) stay excluded
     assert!(!wxs.contains("NOT Installed"));
     assert!(wxs.contains("NOT REMOVE"));
     assert!(wxs.contains("NOT UPGRADINGPRODUCTCODE"));

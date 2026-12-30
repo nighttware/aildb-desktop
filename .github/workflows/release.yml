@@ -118,16 +118,18 @@ jobs:
               files=$HOME/.local/share/aildb ;;
             Windows)
               msi=$(ls build/dist/aildb-installer-*.msi)
-              # 1. Quiet install stays silent (LaunchInstaller skipped)
+              # 1. Quiet install stays silent (LaunchInstaller skipped);
+              #    use grep -F >/dev/null without -q so the whole stream
+              #    is consumed and tr never exits with SIGPIPE under pipefail
               MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-install.log")"
-              tr -d '\0' < "$RUNNER_TEMP/msi-install.log" | grep -q "Skipping action: LaunchInstaller"
+              tr -d '\0' < "$RUNNER_TEMP/msi-install.log" | grep -F "Skipping action: LaunchInstaller" >/dev/null
               # 2. Simulate cancel at Welcome then retry with the same MSI:
               #    basic UI (UILevel=3 > 2) on an already-installed MSI runs
               #    LaunchInstaller again instead of skipping on Installed
               MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qb /l*v "$(cygpath -w "$RUNNER_TEMP/msi-retry.log")"
               sleep 1
               taskkill //IM aildb-installer.exe //F >/dev/null 2>&1 || true
-              tr -d '\0' < "$RUNNER_TEMP/msi-retry.log" | grep -q "Doing action: LaunchInstaller"
+              tr -d '\0' < "$RUNNER_TEMP/msi-retry.log" | grep -F "Doing action: LaunchInstaller" >/dev/null
               installer="$LOCALAPPDATA/aildb-setup/aildb-installer.exe"
               files=$LOCALAPPDATA/Programs/aildb ;;
             macOS)
@@ -145,7 +147,7 @@ jobs:
             # uninstall-then-reinstall end-to-end
             if [ "$RUNNER_OS" = Windows ] && [ ! -e "$installer" ]; then
               MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$msi")" /qn /l*v "$(cygpath -w "$RUNNER_TEMP/msi-reinstall-$variant.log")"
-              tr -d '\0' < "$RUNNER_TEMP/msi-reinstall-$variant.log" | grep -q "Skipping action: LaunchInstaller"
+              tr -d '\0' < "$RUNNER_TEMP/msi-reinstall-$variant.log" | grep -F "Skipping action: LaunchInstaller" >/dev/null
             fi
             # the payload of CUDA is fetched from a release, which
             # there is none of yet: it is given as the file it is

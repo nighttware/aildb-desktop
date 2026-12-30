@@ -829,8 +829,11 @@ follows was chosen on 2026-12-13 and waits for review.
   per-user WiX 5 MSI (`installer/windows/aildb-installer.wxs`,
   registered as `aildb Setup` with `ARPNOMODIFY=1`) installing to
   `%LOCALAPPDATA%\aildb-setup` and launching `aildb-installer.exe`
-  on interactive installs and maintenance re-runs
-  (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND UILevel > 2`).
+  on interactive installs, maintenance re-runs and the incoming
+  package of an interactive major upgrade (`(NOT REMOVE) AND
+  (NOT UPGRADINGPRODUCTCODE) AND UILevel > 2`), while skipping
+  quiet installs (`/qn`), uninstallations (`REMOVE`) and removal of
+  the previous package during a major upgrade (`UPGRADINGPRODUCTCODE`).
   Cancelling at Welcome leaves `aildb Setup` visible in Installed
   Apps (Repair reopens setup, Uninstall removes staging files) and
   double-clicking the same MSI reopens the wizard. The MSI writes

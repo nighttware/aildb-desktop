@@ -596,8 +596,9 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   its payloads via WiX 5 (`installer/windows/aildb-installer.wxs`,
   registered as `aildb Setup`) into
   `aildb-installer-<version>-<machine>-windows.msi` whose
-  `LaunchInstaller` action runs on interactive installs and
-  maintenance re-runs while excluding removal, upgrades and quiet
+  `LaunchInstaller` action runs on interactive installs, maintenance
+  re-runs and the incoming package of an interactive major upgrade
+  while excluding removal, old-package upgrade removal and quiet
   installs, `aildb-installer --uninstall` removes the staging MSI via
   its recorded `ProductCode`, and `release.yml` exercises quiet
   install, interactive maintenance retry, and uninstall-then-reinstall

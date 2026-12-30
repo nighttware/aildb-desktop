@@ -849,12 +849,15 @@ built with WiX 5 from `installer/windows/aildb-installer.wxs`,
 registered as `aildb Setup`) that unpacks `aildb-installer.exe`
 without embedded payloads and places the carried `cpu.tar.gz` and
 `vulkan.tar.gz` archives in `%LOCALAPPDATA%\aildb-setup\payloads\`,
-launching the installer window on interactive installs and
-maintenance re-runs (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND
+launching the installer window on interactive installs,
+maintenance re-runs and the incoming package of an interactive
+major upgrade (`(NOT REMOVE) AND (NOT UPGRADINGPRODUCTCODE) AND
 UILevel > 2`) while staying silent under `msiexec /i ... /qn` and
-never launching on removal or upgrades. Cancelling the wizard at
-Welcome leaves `aildb Setup` visible in Installed Apps (for Repair
-or Uninstall) and lets double-clicking the same MSI reopen setup.
+never launching during removal (`REMOVE`) or while a major upgrade
+is removing the older package (`UPGRADINGPRODUCTCODE`). Cancelling
+the wizard at Welcome leaves `aildb Setup` visible in Installed Apps
+(for Repair or Uninstall) and lets double-clicking the same MSI
+reopen setup.
 The MSI records its `ProductCode` and staging directory under
 `HKEY_CURRENT_USER\Software\aildb\Setup`; when `aildb` is removed
 through `aildb-installer --uninstall`, the uninstaller validates that
