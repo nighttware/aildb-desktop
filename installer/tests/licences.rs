@@ -110,7 +110,13 @@ fn every_crate_of_the_executables_is_named() {
 #[test]
 fn the_licences_of_aildb_and_of_what_is_chosen() {
     let own = licences::own();
-    assert_eq!(own.len(), 3);
+    assert_eq!(own.len(), 4);
+    // the fonts of the two windows, with their text
+    assert!(
+        own[3].texts[0]
+            .1
+            .contains("SIL OPEN FONT LICENSE Version 1.1")
+    );
     assert!(
         own[0].texts[0].1.contains("Apache License") && own[0].texts[0].1.contains("Version 2.0")
     );

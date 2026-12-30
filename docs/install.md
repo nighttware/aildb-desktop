@@ -76,6 +76,7 @@ server, while one that the installation needs is missing.
 | aildb, aildb-desktop and the installer | Apache License 2.0, `LICENSE` | always |
 | llama.cpp | MIT License, in `NOTICE` | always |
 | whisper.cpp, Silero VAD, Symphonia, OpenH264 and libvpx, which hear a recording and read a video | MIT License, Mozilla Public License 2.0, BSD 2-Clause and BSD 3-Clause, in `NOTICE` | always |
+| Fira Sans and Fira Mono, the fonts of the windows | SIL Open Font License 1.1, in `assets/fonts/OFL.txt` | always |
 | The crates compiled into the executables | each its own, in `THIRD-PARTY` | always |
 | The libraries of NVIDIA CUDA | the agreement of NVIDIA for its development kits | for the variant `cuda` |
 | The model nomic-embed-text v1.5 | Apache License 2.0 | when it is fetched |

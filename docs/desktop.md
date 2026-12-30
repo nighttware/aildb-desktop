@@ -6,7 +6,8 @@ asks no server, and what it writes is what the commands of `aildb`
 write, the file of an index. The documents of aildb say what an
 index, a search, a filter and a model are
 (https://github.com/nighttware/aildb, `docs/`). The window is
-drawn by iced with a warm dark and light palette and vector icons
+drawn by iced with a dark and a light palette (`src/theme.rs`), its own
+fonts, Fira Sans and Fira Mono, and vector icons
 rendered on iced's canvas.
 
 `aildb-desktop --version` prints two lines, the version of the window

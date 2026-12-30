@@ -1,7 +1,7 @@
 ---
 title: The window
-last-verified: 2026-12-29
-sources: docs/desktop.md, src/, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
+last-verified: 2026-12-30
+sources: docs/desktop.md, src/, tests/theme.rs, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
 status: current
 ---
 
@@ -274,3 +274,16 @@ the executable of aildb, and holds here. It waits for review.
   shape with sentence-case text, while ranks, scores, active
   options, preview metadata and variant recommendations render as
   plain or middot-separated text. Waits for review.
+- **A palette and fonts of its own** (2026-12-30): burnt amber on
+  warm neutrals that lean to green, in `src/theme.rs`, under the
+  names the colors had; those of before were close to the colors of
+  the product of another company. aildb-site has the same values. A
+  test (`tests/theme.rs`) holds that a text has 4.5 to 1 on what is
+  under it, which the muted text has not on what is chosen: there a
+  text is the second one. A corner has 3 points at most and nothing
+  has a shadow. Fira Sans, in the weights 400 and 500, and Fira Mono
+  are in the executable (`assets/fonts`): the window had the font of
+  the system, another on each machine, while its pictures were drawn
+  in Fira Sans, which `iced_test` alone brings. Rejected: the
+  feature `fira-sans` of iced, which has one weight and no mono.
+  Waits for review.

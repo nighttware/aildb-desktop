@@ -865,6 +865,7 @@ pub fn run(setup: Setup, remove: bool) -> Result<()> {
         Wizard::update,
         Wizard::view,
     )
+    .settings(aildb_desktop::theme::settings())
     .title("Install aildb")
     .theme(Wizard::theme)
     .window(window_settings())

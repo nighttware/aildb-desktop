@@ -1,9 +1,11 @@
-//! Warm minimalist theme palette and widget styles for `aildb-desktop`.
+//! The palette of aildb, burnt amber on warm neutrals that lean to
+//! green, the fonts and the styles of the widgets. aildb-site has the
+//! same colors under the same names.
 
 use iced::widget::{button, container, scrollable, text, text_input};
-use iced::{Background, Border, Color, Shadow, Theme, Vector};
+use iced::{Background, Border, Color, Font, Theme};
 
-/// Color tokens for the warm dark and light palettes.
+/// The colors of a palette, by what each is for.
 #[derive(Clone, Copy, Debug)]
 pub struct Tokens {
     pub canvas: Color,
@@ -20,12 +22,12 @@ pub struct Tokens {
     pub accent_hover: Color,
     pub accent_soft: Color,
     pub accent_text: Color,
-    pub user_bubble: Color,
+    /// The middle of the light that passes over a text.
+    pub glow: Color,
     pub success: Color,
     pub success_soft: Color,
     pub danger: Color,
     pub danger_soft: Color,
-    pub shadow: Color,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
@@ -37,50 +39,75 @@ const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
 }
 
 pub const DARK: Tokens = Tokens {
-    canvas: rgb(0x1B, 0x1A, 0x18),
-    sidebar: rgb(0x14, 0x13, 0x12),
-    surface: rgb(0x24, 0x22, 0x1F),
-    surface_alt: rgb(0x2B, 0x28, 0x24),
-    surface_hover: rgb(0x31, 0x2E, 0x29),
-    border: rgb(0x34, 0x31, 0x2C),
-    border_strong: rgb(0x4A, 0x45, 0x3E),
-    text: rgb(0xEE, 0xEC, 0xE7),
-    text_secondary: rgb(0xA9, 0xA3, 0x9B),
-    text_muted: rgb(0x76, 0x70, 0x68),
-    accent: rgb(0xD9, 0x77, 0x57),
-    accent_hover: rgb(0xE2, 0x87, 0x69),
-    accent_soft: rgba(0xD9, 0x77, 0x57, 0.16),
-    accent_text: rgb(0xFF, 0xFF, 0xFF),
-    user_bubble: rgb(0x2A, 0x27, 0x23),
-    success: rgb(0x6B, 0xBF, 0x8A),
-    success_soft: rgba(0x6B, 0xBF, 0x8A, 0.14),
-    danger: rgb(0xE0, 0x6C, 0x6C),
-    danger_soft: rgba(0xE0, 0x6C, 0x6C, 0.14),
-    shadow: rgba(0x00, 0x00, 0x00, 0.28),
+    canvas: rgb(0x1A, 0x1B, 0x16),
+    sidebar: rgb(0x12, 0x13, 0x0F),
+    surface: rgb(0x23, 0x24, 0x1E),
+    surface_alt: rgb(0x2B, 0x2D, 0x25),
+    surface_hover: rgb(0x35, 0x37, 0x2D),
+    border: rgb(0x39, 0x3B, 0x31),
+    border_strong: rgb(0x5C, 0x5F, 0x4E),
+    text: rgb(0xED, 0xED, 0xE2),
+    text_secondary: rgb(0xB5, 0xB6, 0xA5),
+    text_muted: rgb(0x98, 0x99, 0x86),
+    accent: rgb(0xDF, 0xA6, 0x3C),
+    accent_hover: rgb(0xED, 0xBB, 0x5E),
+    accent_soft: rgba(0xDF, 0xA6, 0x3C, 0.16),
+    accent_text: rgb(0x22, 0x19, 0x00),
+    glow: rgb(0xFF, 0xF0, 0xC9),
+    success: rgb(0x7C, 0xC7, 0x9B),
+    success_soft: rgba(0x7C, 0xC7, 0x9B, 0.16),
+    danger: rgb(0xF0, 0x8A, 0x8A),
+    danger_soft: rgba(0xF0, 0x8A, 0x8A, 0.16),
 };
 
 pub const LIGHT: Tokens = Tokens {
-    canvas: rgb(0xFA, 0xF9, 0xF5),
-    sidebar: rgb(0xF2, 0xF0, 0xE8),
-    surface: rgb(0xFF, 0xFF, 0xFF),
-    surface_alt: rgb(0xF5, 0xF3, 0xEC),
-    surface_hover: rgb(0xEA, 0xE6, 0xDC),
-    border: rgb(0xE4, 0xDF, 0xD4),
-    border_strong: rgb(0xCC, 0xC5, 0xB8),
-    text: rgb(0x1C, 0x1B, 0x19),
-    text_secondary: rgb(0x63, 0x5E, 0x56),
-    text_muted: rgb(0x95, 0x8F, 0x86),
-    accent: rgb(0xC6, 0x61, 0x3F),
-    accent_hover: rgb(0xB4, 0x53, 0x33),
-    accent_soft: rgba(0xC6, 0x61, 0x3F, 0.11),
-    accent_text: rgb(0xFF, 0xFF, 0xFF),
-    user_bubble: rgb(0xEE, 0xEB, 0xE2),
-    success: rgb(0x2E, 0x7D, 0x52),
-    success_soft: rgba(0x2E, 0x7D, 0x52, 0.11),
-    danger: rgb(0xC2, 0x3B, 0x3B),
-    danger_soft: rgba(0xC2, 0x3B, 0x3B, 0.10),
-    shadow: rgba(0x1C, 0x1B, 0x19, 0.07),
+    canvas: rgb(0xF1, 0xF1, 0xE8),
+    sidebar: rgb(0xE5, 0xE5, 0xD8),
+    surface: rgb(0xFB, 0xFB, 0xF5),
+    surface_alt: rgb(0xEA, 0xEA, 0xDF),
+    surface_hover: rgb(0xDB, 0xDB, 0xCB),
+    border: rgb(0xD2, 0xD2, 0xC1),
+    border_strong: rgb(0x9B, 0x9B, 0x86),
+    text: rgb(0x1F, 0x1F, 0x17),
+    text_secondary: rgb(0x50, 0x50, 0x45),
+    text_muted: rgb(0x61, 0x61, 0x54),
+    accent: rgb(0x83, 0x55, 0x00),
+    accent_hover: rgb(0x6A, 0x44, 0x00),
+    accent_soft: rgba(0x83, 0x55, 0x00, 0.12),
+    accent_text: rgb(0xFF, 0xFB, 0xEF),
+    glow: rgb(0xD9, 0x9A, 0x1F),
+    success: rgb(0x2B, 0x6A, 0x48),
+    success_soft: rgba(0x2B, 0x6A, 0x48, 0.12),
+    danger: rgb(0xA9, 0x2A, 0x2A),
+    danger_soft: rgba(0xA9, 0x2A, 0x2A, 0.12),
 };
+
+/// The most a corner is rounded by.
+pub const RADIUS: f32 = 3.0;
+
+/// The font of the window, in the two weights it is drawn in, and the
+/// one of paths, figures and code. The three are in the executable, so
+/// that a window is the same on every machine; a letter they have not
+/// is drawn in a font of the system.
+pub const SANS: Font = Font::with_name("Fira Sans");
+pub const MEDIUM: Font = Font {
+    weight: iced::font::Weight::Medium,
+    ..SANS
+};
+pub const MONO: Font = Font::with_name("Fira Mono");
+
+/// What a window is opened with, and what a test draws one with: the
+/// fonts.
+pub fn settings() -> iced::Settings {
+    const REGULAR: &[u8] = include_bytes!("../assets/fonts/FiraSans-Regular.ttf");
+    const MEDIUM: &[u8] = include_bytes!("../assets/fonts/FiraSans-Medium.ttf");
+    const MONO: &[u8] = include_bytes!("../assets/fonts/FiraMono-Regular.ttf");
+    iced::Settings {
+        default_font: SANS,
+        fonts: vec![REGULAR.into(), MEDIUM.into(), MONO.into()],
+        ..Default::default()
+    }
+}
 
 pub fn tokens(light: bool) -> Tokens {
     if light { LIGHT } else { DARK }
@@ -91,7 +118,7 @@ pub fn tokens_of(theme: &Theme) -> Tokens {
     if bg.r > 0.5 { LIGHT } else { DARK }
 }
 
-/// Custom iced theme matching our warm dark or light palette.
+/// The theme of iced of one of the two palettes.
 pub fn iced_theme(light: bool) -> Theme {
     let t = tokens(light);
     let name = if light { "aildb Light" } else { "aildb Dark" };
@@ -149,14 +176,9 @@ pub fn composer(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border_strong,
             width: 1.0,
-            radius: 18.0.into(),
+            radius: RADIUS.into(),
         },
-        shadow: Shadow {
-            color: t.shadow,
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 16.0,
-        },
-        snap: true,
+        ..Default::default()
     }
 }
 
@@ -168,7 +190,7 @@ pub fn card(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border,
             width: 1.0,
-            radius: 12.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -182,7 +204,7 @@ pub fn code_block(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border,
             width: 1.0,
-            radius: 10.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -196,21 +218,22 @@ pub fn preview_panel(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border,
             width: 1.0,
-            radius: 14.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
 }
 
+/// The question of a turn.
 pub fn user_bubble(theme: &Theme) -> container::Style {
     let t = tokens_of(theme);
     container::Style {
-        background: Some(Background::Color(t.user_bubble)),
+        background: Some(Background::Color(t.surface_alt)),
         text_color: Some(t.text),
         border: Border {
             color: t.border,
             width: 1.0,
-            radius: 16.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -248,7 +271,7 @@ pub fn status_banner(theme: &Theme, kind: BannerKind) -> container::Style {
         border: Border {
             color: border,
             width: 1.0,
-            radius: 10.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -269,14 +292,9 @@ pub fn tooltip_box(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border_strong,
             width: 1.0,
-            radius: 6.0.into(),
+            radius: RADIUS.into(),
         },
-        shadow: Shadow {
-            color: t.shadow,
-            offset: Vector::new(0.0, 2.0),
-            blur_radius: 8.0,
-        },
-        snap: true,
+        ..Default::default()
     }
 }
 
@@ -288,7 +306,7 @@ pub fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
         button::Status::Active => t.accent,
         button::Status::Hovered => t.accent_hover,
         button::Status::Pressed => t.accent,
-        button::Status::Disabled => t.surface_hover,
+        button::Status::Disabled => t.surface_alt,
     };
     let fg = match status {
         button::Status::Disabled => t.text_muted,
@@ -300,7 +318,7 @@ pub fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
         border: Border {
             color: Color::TRANSPARENT,
             width: 0.0,
-            radius: 10.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -324,7 +342,7 @@ pub fn secondary_button(theme: &Theme, status: button::Status) -> button::Style 
         border: Border {
             color: t.border,
             width: 1.0,
-            radius: 10.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -350,7 +368,7 @@ pub fn chip_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::S
             border: Border {
                 color: border,
                 width: 1.0,
-                radius: 8.0.into(),
+                radius: RADIUS.into(),
             },
             ..Default::default()
         }
@@ -387,7 +405,7 @@ pub fn ghost_button(active: bool) -> impl Fn(&Theme, button::Status) -> button::
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 8.0.into(),
+                radius: RADIUS.into(),
             },
             ..Default::default()
         }
@@ -409,7 +427,7 @@ pub fn danger_ghost_button(theme: &Theme, status: button::Status) -> button::Sty
         border: Border {
             color: Color::TRANSPARENT,
             width: 0.0,
-            radius: 8.0.into(),
+            radius: RADIUS.into(),
         },
         ..Default::default()
     }
@@ -442,7 +460,7 @@ pub fn nav_item(active: bool) -> impl Fn(&Theme, button::Status) -> button::Styl
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 9.0.into(),
+                radius: RADIUS.into(),
             },
             ..Default::default()
         }
@@ -470,7 +488,7 @@ pub fn result_card_button(selected: bool) -> impl Fn(&Theme, button::Status) -> 
             border: Border {
                 color: border_color,
                 width: if selected { 1.5 } else { 1.0 },
-                radius: 12.0.into(),
+                radius: RADIUS.into(),
             },
             ..Default::default()
         }
@@ -507,7 +525,7 @@ pub fn field_input(theme: &Theme, status: text_input::Status) -> text_input::Sty
         border: Border {
             color: border_color,
             width: 1.0,
-            radius: 9.0.into(),
+            radius: RADIUS.into(),
         },
         icon: t.text_muted,
         placeholder: t.text_muted,
@@ -567,7 +585,7 @@ pub fn subtle_scrollable(theme: &Theme, status: scrollable::Status) -> scrollabl
     style.vertical_rail.scroller.border = Border {
         color: Color::TRANSPARENT,
         width: 0.0,
-        radius: 999.0.into(),
+        radius: RADIUS.into(),
     };
     style.horizontal_rail.background = None;
     style.horizontal_rail.border = Border::default();
@@ -575,7 +593,7 @@ pub fn subtle_scrollable(theme: &Theme, status: scrollable::Status) -> scrollabl
     style.horizontal_rail.scroller.border = Border {
         color: Color::TRANSPARENT,
         width: 0.0,
-        radius: 999.0.into(),
+        radius: RADIUS.into(),
     };
     style
 }

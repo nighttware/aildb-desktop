@@ -20,12 +20,12 @@ use aildb_desktop::settings::Tab;
 use aildb_desktop::work::{self, Kind, Shown};
 use aildb_desktop::{App, Message};
 use iced_test::Simulator;
-use iced_test::core::{Settings as CoreSettings, Size};
+use iced_test::core::Size;
 
 const WINDOW: Size = Size::new(1200.0, 780.0);
 
 fn sim(app: &App) -> Simulator<'_, Message> {
-    Simulator::with_size(CoreSettings::default(), WINDOW, app.view())
+    Simulator::with_size(aildb_desktop::theme::settings(), WINDOW, app.view())
 }
 
 fn send(app: &mut App, messages: impl IntoIterator<Item = Message>) {

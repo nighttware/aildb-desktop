@@ -19,12 +19,12 @@ use aildb_installer::system::{self, Env};
 use aildb_installer::wizard::{Message, Setup, Step, Wizard};
 use common::{PROCESSOR, aildb, payload_of};
 use iced_test::Simulator;
-use iced_test::core::{Settings as CoreSettings, Size};
+use iced_test::core::Size;
 
 const WINDOW: Size = Size::new(900.0, 720.0);
 
 fn sim(w: &Wizard) -> Simulator<'_, Message> {
-    Simulator::with_size(CoreSettings::default(), WINDOW, w.view())
+    Simulator::with_size(aildb_desktop::theme::settings(), WINDOW, w.view())
 }
 
 fn shot(w: &Wizard, name: &str) {

@@ -6,7 +6,7 @@ use iced::widget::{
     Column, Id, button, checkbox, column, container, image, mouse_area, pick_list, progress_bar,
     row, scrollable, space, text, text_input, tooltip,
 };
-use iced::{Alignment, Element, Font, Length, Padding};
+use iced::{Alignment, Element, Length, Padding};
 
 use crate::icons::{Icon, Tone, icon};
 use crate::settings::Tab;
@@ -152,7 +152,7 @@ fn stats_grid<'a>(items: &'a [(String, String)]) -> El<'a> {
                 row![
                     text(name).size(13).style(theme::secondary_text).width(190),
                     text(value)
-                        .font(Font::MONOSPACE)
+                        .font(theme::MONO)
                         .size(13)
                         .wrapping(text::Wrapping::WordOrGlyph)
                         .width(Length::Fill),
@@ -374,7 +374,7 @@ fn grid_view<'a>(grid: &'a work::Grid, pressed: Option<(u64, usize)>) -> El<'a> 
         let mut line = row![
             container(
                 text(left)
-                    .font(Font::MONOSPACE)
+                    .font(theme::MONO)
                     .size(11)
                     .style(theme::muted_text)
             )
@@ -539,7 +539,7 @@ fn document_preview<'a>(
                         r.score,
                         evidence.as_ref().and_then(|e| e.least),
                     ))
-                    .font(Font::MONOSPACE)
+                    .font(theme::MONO)
                     .size(12)
                     .style(theme::accent_text),
                 );
@@ -684,7 +684,7 @@ fn document_preview<'a>(
                 (None, Some((code, false))) => scrollable(
                     container(
                         text(code)
-                            .font(Font::MONOSPACE)
+                            .font(theme::MONO)
                             .size(13)
                             .line_height(1.45)
                             .wrapping(text::Wrapping::None),
@@ -1982,7 +1982,7 @@ impl App {
 
             let top = row![
                 text(format!("#{}", r.rank))
-                    .font(Font::MONOSPACE)
+                    .font(theme::MONO)
                     .size(12)
                     .style(if selected {
                         theme::accent_text
@@ -1994,7 +1994,7 @@ impl App {
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .width(Length::Fill),
                 text(found.score(r.score))
-                    .font(Font::MONOSPACE)
+                    .font(theme::MONO)
                     .size(12)
                     .style(if selected {
                         theme::accent_text
@@ -2031,7 +2031,7 @@ impl App {
                 if !preview_text.is_empty() {
                     card_col = card_col.push(
                         text(preview_text)
-                            .font(Font::MONOSPACE)
+                            .font(theme::MONO)
                             .size(12)
                             .style(theme::secondary_text)
                             .line_height(1.4),
@@ -2435,7 +2435,7 @@ impl App {
                 button(
                     row![
                         text(format!("{:>4}", r.rank))
-                            .font(Font::MONOSPACE)
+                            .font(theme::MONO)
                             .size(12)
                             .style(if active {
                                 theme::accent_text
@@ -2443,7 +2443,7 @@ impl App {
                                 theme::muted_text
                             }),
                         text(r.name.as_str())
-                            .font(Font::MONOSPACE)
+                            .font(theme::MONO)
                             .size(13)
                             .wrapping(text::Wrapping::None)
                             .width(Length::Fill),
@@ -2708,7 +2708,7 @@ impl App {
                     column![
                         row![text(title).size(14), space().width(Length::Fill), copy_btn,]
                             .align_y(Alignment::Center),
-                        container(text(what).font(Font::MONOSPACE).size(13).line_height(1.4))
+                        container(text(what).font(theme::MONO).size(13).line_height(1.4))
                             .padding(12)
                             .width(Length::Fill)
                             .style(theme::code_block),

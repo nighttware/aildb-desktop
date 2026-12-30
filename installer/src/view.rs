@@ -8,7 +8,7 @@ use iced::widget::{
     Column, Id, button, checkbox, column, container, progress_bar, row, scrollable, space, text,
     text_input,
 };
-use iced::{Alignment, Element, Font, Length, Padding};
+use iced::{Alignment, Element, Length, Padding};
 
 use crate::install::PROCESSOR;
 use crate::licences::{self, Licence};
@@ -139,7 +139,7 @@ fn licence_text<'a>(licence: &Licence, height: impl Into<Length>) -> El<'a> {
         all = all.push(
             column![
                 text(*name).size(11).style(theme::muted_text),
-                text(*body).size(12).font(Font::MONOSPACE),
+                text(*body).size(12).font(theme::MONO),
             ]
             .spacing(6),
         );

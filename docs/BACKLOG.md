@@ -608,3 +608,8 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   and `installer/Cargo.toml` name `tag = "v0.4.1"` (merge `2b05e97`
   of pull request 71 of aildb), taking the place of revision
   `08425f6`.
+- [x] A palette and fonts of its own (2026-12-30): the colors of
+  `src/theme.rs` are those of aildb-site, a text has 4.5 to 1 on what
+  is under it, and Fira Sans and Fira Mono are in both executables,
+  under a licence that the installer lists
+  ([page](../.agents/knowledge/architecture/window.md)).

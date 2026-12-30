@@ -2014,6 +2014,7 @@ pub fn run() -> Result<()> {
         App::update,
         App::view,
     )
+    .settings(theme::settings())
     .title("aildb")
     .theme(App::theme)
     .subscription(App::subscription)
