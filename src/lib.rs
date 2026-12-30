@@ -75,6 +75,8 @@ pub enum TurnOutcome {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Turn {
     pub query: String,
+    /// The picture searched for, if this turn was a search by picture.
+    pub image: Option<PathBuf>,
     /// What was asked beside the words, as `Asked::set` names it.
     pub set: Vec<(&'static str, String)>,
     /// Whether the records below the least score are shown too.
@@ -89,6 +91,7 @@ impl Turn {
     fn of(asked: &Asked, outcome: TurnOutcome) -> Turn {
         Turn {
             query: asked.query.clone(),
+            image: asked.image.clone(),
             set: asked.set(),
             below_shown: false,
             note: None,
@@ -160,6 +163,14 @@ pub enum Message {
     Remove(PathBuf),
     // a search
     Query(String),
+    PickSearchImage,
+    PickedSearchImage(Option<PathBuf>),
+    ClearSearchImage,
+    /// A query picture decoded as a small thumbnail, with the sequence
+    /// number of the attachment it was requested for.
+    QueryImageLoaded(u64, PathBuf, std::result::Result<work::Pixels, String>),
+    /// A file dropped onto the window from the desktop.
+    FileDropped(PathBuf),
     Limit(String),
     Filters(String),
     Recall(String),
@@ -339,6 +350,15 @@ pub struct App {
     thumbs: std::collections::HashMap<work::Filed, iced::widget::image::Handle>,
     thumbs_asked: std::collections::HashSet<work::Filed>,
     thumbs_of: u64,
+    /// Whether the active directory's index has a model that embeds
+    /// pictures (has a projector).
+    pub directory_images: bool,
+    /// Small thumbnails decoded for query pictures attached to the
+    /// composer or shown in turns, pruned with `thumbs`.
+    query_thumbs: HashMap<PathBuf, iced::widget::image::Handle>,
+    /// Counted up whenever the attached query picture changes, so
+    /// late thumbnail decodes are ignored.
+    query_image_seq: u64,
     /// Counted up whenever the index in view may be another: a target
     /// opened, a search done, which refreshes the index of a
     /// directory, a run of the Index view ended, a file checked. What
@@ -446,6 +466,10 @@ impl App {
             settings.model.as_ref(),
             settings.last.as_ref(),
         );
+        let directory_images = settings
+            .selected
+            .as_deref()
+            .is_some_and(|p| p.is_dir() && work::directory_images(p));
         App {
             settings,
             settings_path,
@@ -488,6 +512,9 @@ impl App {
             thumbs: Default::default(),
             thumbs_asked: Default::default(),
             thumbs_of: 0,
+            directory_images,
+            query_thumbs: HashMap::new(),
+            query_image_seq: 0,
             index_seen: 0,
             reading: false,
             let_go: Default::default(),
@@ -653,6 +680,20 @@ impl App {
             .collect();
         self.thumbs.retain(|filed, _| used.contains(filed));
         self.thumbs_asked.retain(|filed| used.contains(filed));
+
+        let used_queries: std::collections::HashSet<&PathBuf> = self
+            .asked
+            .image
+            .iter()
+            .chain(self.turns.iter().filter_map(|t| t.image.as_ref()))
+            .chain(
+                self.kept
+                    .values()
+                    .flat_map(|s| s.turns.iter().filter_map(|t| t.image.as_ref())),
+            )
+            .collect();
+        let keep: std::collections::HashSet<PathBuf> = used_queries.into_iter().cloned().collect();
+        self.query_thumbs.retain(|path, _| keep.contains(path));
     }
 
     /// What the browser read of the index let go, since the index is
@@ -768,6 +809,7 @@ impl App {
     /// The inputs of the Index view for the target in use.
     fn read_indexing(&mut self) {
         let dir = self.target().map(Path::to_path_buf).unwrap_or_default();
+        self.directory_images = dir.is_dir() && work::directory_images(&dir);
         (self.indexing, self.origin) = Indexing::of(
             &dir,
             self.settings.model.as_ref(),
@@ -791,6 +833,8 @@ impl App {
             }
         }
         self.read_indexing();
+        self.asked.image = None;
+        self.query_image_seq += 1;
         self.clear_search_session();
         self.restore_session();
         self.close_run();
@@ -832,7 +876,7 @@ impl App {
     /// when it comes.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let of = match &message {
-            Message::Search | Message::Found(..) => Some(Tab::Search),
+            Message::Search | Message::Found(..) | Message::FileDropped(_) => Some(Tab::Search),
             Message::RunIndex | Message::StopIndex | Message::Indexed(..) => Some(Tab::Index),
             Message::Browse | Message::BrowsePage(_) | Message::Browsed(..) => Some(Tab::Browser),
             Message::RunBuild | Message::Built(_) => Some(Tab::Build),
@@ -866,6 +910,55 @@ impl App {
     /// The picture of a result made small, by its path.
     pub fn thumb(&self, row: &Row) -> Option<&iced::widget::image::Handle> {
         self.thumbs.get(&row.filed()?)
+    }
+
+    /// The decoded thumbnail of a query picture, if it has been loaded.
+    pub fn query_thumb(&self, path: &Path) -> Option<&iced::widget::image::Handle> {
+        self.query_thumbs.get(path)
+    }
+
+    /// The current query picture attachment sequence, for tests.
+    pub fn query_image_seq(&self) -> u64 {
+        self.query_image_seq
+    }
+
+    /// How many query thumbnails the window holds, for tests.
+    pub fn query_thumbs_held(&self) -> usize {
+        self.query_thumbs.len()
+    }
+
+    /// Attach a picture file to the Search composer and decode its
+    /// thumbnail off the UI thread.
+    fn attach_search_image(&mut self, path: PathBuf) -> Task<Message> {
+        self.asked.query.clear();
+        self.asked.image = Some(path.clone());
+        self.query_image_seq += 1;
+        let seq = self.query_image_seq;
+        self.prune_thumbs();
+        if self.query_thumbs.contains_key(&path) {
+            return Task::none();
+        }
+        let read_path = path.clone();
+        job(
+            move || Ok(work::query_picture(&read_path)),
+            move |made| {
+                let outcome = match made {
+                    Ok(res) => res,
+                    Err(e) => Err(e),
+                };
+                Message::QueryImageLoaded(seq, path, outcome)
+            },
+        )
+    }
+
+    /// Window subscriptions: listen for files dropped onto the window.
+    pub fn subscription(&self) -> iced::Subscription<Message> {
+        iced::event::listen_with(|event, _status, _window| match event {
+            iced::Event::Window(iced::window::Event::FileDropped(path)) => {
+                Some(Message::FileDropped(path))
+            }
+            _ => None,
+        })
     }
 
     /// How many small pictures the window holds, for a test.
@@ -1031,8 +1124,10 @@ impl App {
             }
             Message::NewSession => {
                 self.settings.tab = Tab::Search;
-                self.clear_search_session();
                 self.asked.query.clear();
+                self.asked.image = None;
+                self.query_image_seq += 1;
+                self.clear_search_session();
                 if !self.busy() {
                     self.status = Status::Idle;
                 }
@@ -1092,7 +1187,72 @@ impl App {
                 }
                 self.save();
             }
-            Message::Query(text) => self.asked.query = text,
+            Message::Query(text) => {
+                if !text.is_empty() && self.asked.image.is_some() {
+                    self.asked.image = None;
+                    self.query_image_seq += 1;
+                    self.prune_thumbs();
+                }
+                self.asked.query = text;
+            }
+            Message::PickSearchImage => {
+                if !self.busy() && self.directory_images {
+                    return Task::perform(
+                        rfd::AsyncFileDialog::new()
+                            .add_filter("Pictures", &["png", "jpg", "jpeg"])
+                            .add_filter("Every file", &["*"])
+                            .pick_file(),
+                        |h| Message::PickedSearchImage(h.map(|h| h.path().to_path_buf())),
+                    );
+                }
+            }
+            Message::PickedSearchImage(path) => {
+                if let Some(path) = path {
+                    return self.attach_search_image(path);
+                }
+            }
+            Message::ClearSearchImage => {
+                self.asked.image = None;
+                self.query_image_seq += 1;
+                self.prune_thumbs();
+            }
+            Message::QueryImageLoaded(seq, path, outcome) => {
+                let needed = seq == self.query_image_seq
+                    || self.turns.iter().any(|t| t.image.as_ref() == Some(&path))
+                    || self
+                        .kept
+                        .values()
+                        .any(|s| s.turns.iter().any(|t| t.image.as_ref() == Some(&path)));
+                if needed && let Ok(pixels) = outcome {
+                    self.query_thumbs.insert(path, handle(&pixels));
+                }
+            }
+            Message::FileDropped(path) => {
+                if self.settings.tab != Tab::Search || self.busy() {
+                    return Task::none();
+                }
+                let is_dir = self.target().is_some_and(Path::is_dir);
+                if !is_dir {
+                    self.status =
+                        Status::Failed("open an indexed directory to search by picture".into());
+                    return Task::none();
+                }
+                if !self.directory_images {
+                    self.status = Status::Failed(
+                        "this directory has no model of images: add a projector in Index".into(),
+                    );
+                    return Task::none();
+                }
+                let supported = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")
+                });
+                if !supported {
+                    self.status =
+                        Status::Failed("only PNG and JPEG pictures can be searched here".into());
+                    return Task::none();
+                }
+                return self.attach_search_image(path);
+            }
             Message::Limit(text) => self.asked.limit = text,
             Message::Filters(text) => self.asked.filters = text,
             Message::Recall(text) => self.asked.recall = text,
@@ -1114,9 +1274,11 @@ impl App {
                     return Task::none();
                 }
                 if self.asked.query.trim().is_empty()
+                    && self.asked.image.is_none()
                     && let Some(prev) = self.turns.last()
                 {
                     self.asked.query = prev.query.clone();
+                    self.asked.image = prev.image.clone();
                 }
                 let asked = self.asked.clone();
                 // the turn that is added now begins where the feed
@@ -1138,6 +1300,7 @@ impl App {
                     // is not asked: the window says so itself
                     self.turns.push(Turn::of(&asked, TurnOutcome::NoIndex));
                     self.asked.query.clear();
+                    self.asked.image = None;
                     self.status = Status::Idle;
                     return to_top;
                 }
@@ -1201,6 +1364,9 @@ impl App {
                 let refreshed = refreshed(&source, &found);
                 if refreshed {
                     self.report_let_go(&found);
+                    self.directory_images = self
+                        .target()
+                        .is_some_and(|t| t.is_dir() && work::directory_images(t));
                 }
                 match found {
                     Ok(found) => {
@@ -1225,6 +1391,7 @@ impl App {
                         self.excerpt_copied = false;
                         self.results = rows;
                         self.asked.query.clear();
+                        self.asked.image = None;
                     }
                     Err(e) => {
                         if let Some(last) = self.turns.last_mut()
@@ -1654,6 +1821,7 @@ pub fn run() -> Result<()> {
     )
     .title("aildb")
     .theme(App::theme)
+    .subscription(App::subscription)
     .window(window_settings())
     .run()
     .map_err(|e| {

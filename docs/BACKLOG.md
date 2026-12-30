@@ -569,3 +569,11 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   the two payloads of CUDA that the workflow built for that merge,
   each with its `.sha256`, which were checked against their sums
   before they were published.
+- [x] Search an indexed directory by a picture in the window
+  (2026-12-29): pick a PNG or JPEG picture from the Search composer
+  or drop one onto the window, preview it as a removable thumbnail
+  chip, search through the kept-loaded multimodal model in `Engines`
+  via `Texts::query_image`, display the query thumbnail in the feed
+  turn bubble and support empty-composer re-runs after changing
+  options (`docs/desktop.md`, `tests/work_image_search.rs`,
+  `tests/flow_image_search.rs`, `tests/window_image_search.rs`).

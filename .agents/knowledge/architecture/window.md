@@ -1,7 +1,7 @@
 ---
 title: The window
-last-verified: 2026-12-18
-sources: docs/desktop.md, src/, tests/flow.rs, tests/window.rs, tests/evidence.rs, tests/work.rs
+last-verified: 2026-12-29
+sources: docs/desktop.md, src/, tests/flow.rs, tests/flow_image_search.rs, tests/window.rs, tests/window_image_search.rs, tests/evidence.rs, tests/work.rs, tests/work_image_search.rs
 status: current
 ---
 
@@ -229,3 +229,16 @@ the executable of aildb, and holds here. It waits for review.
   (2026-12-19): the tracks that were not read whole were read by
   the search of a directory alone, and an index opened as a file
   said none. `rows` reads them for both, of the root it searched.
+- **Searching a directory by a picture in the Search view**
+  (2026-12-29). The composer gains an `Icon::Image` picker button
+  (enabled only when `work::directory_images` reports a projector on
+  the active directory) and `App::subscription` listens for
+  `window::Event::FileDropped` for PNG and JPEG files while on
+  `Tab::Search`. Attaching a picture clears typed words and typing
+  clears an attached picture so queries stay mutually exclusive,
+  matching `aildb search --image`. Query thumbnails are decoded off
+  the UI thread via `work::query_picture` (bounded by `MAX_PICTURE`
+  and resized to `THUMB` = 96px) and pruned alongside result
+  thumbnails when sessions clear or targets close. Rejected:
+  combining text and picture in one query before multimodal prompt
+  scoring is evaluated. Waits for review.

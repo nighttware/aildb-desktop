@@ -132,15 +132,28 @@ last waits for review.
 
 ## The views
 
-**Search.** The main text interaction view. For a directory, a query in
-words refreshes the index first, as `aildb search DIRECTORY --text`
-does, unless `No refresh` is on, and the model stays loaded between
-searches of the same directory. When another writer has the index,
+**Search.** The main text and picture interaction view. For a
+directory, a query in words refreshes the index first, as `aildb
+search DIRECTORY --text` does, unless `No refresh` is on, and the
+model stays loaded between searches of the same directory. When the
+directory's index was built with a projector (a model of images), a
+query may also be a picture of PNG or of JPEG, picked from the
+composer's image button or dropped onto the window
+(`aildb search DIRECTORY --image`): attaching a picture clears any
+typed words and typing words clears an attached picture, so the two
+are mutually exclusive. The attached picture appears as a removable
+thumbnail chip above the input, and a submitted picture search shows
+its thumbnail and filename inside the prompt bubble. Re-submitting
+with an empty composer after changing options re-runs the previous
+text or picture query. When the directory has no projector, the
+picture button is disabled with a tooltip pointing to Index and a
+dropped picture says so. When another writer has the index,
 the search is made on the index as it was published last and the turn
 says so. For a file, a query is a vector of comma-separated numbers.
 The composer is at the bottom of the view, in one place, and has the
 focus when Search is opened. Its icon buttons attach a folder or
-index file, toggle the options row (result limit, filters, recall, a
+index file, pick a query picture when a directory is open, toggle
+the options row (result limit, filters, recall, a
 least score, and `No refresh`), and submit the query. What is set
 there is shown as chips beside the button while the row is closed,
 with one `Clear`, and the button is named for what is set. Each
@@ -482,6 +495,11 @@ model of speech and with one, named in the window and kept for the
 next directory, and a video whose sound is of Opus, of which the run
 and a search say the track; `tests/window_index_media.rs` draws the
 Index view of such a directory, with the line of a run that hears.
+`tests/work_image_search.rs` tests searching an indexed directory by
+a picture in `work`, `tests/flow_image_search.rs` tests picking,
+dropping, clearing, searching and re-running a picture query in
+`App`, and `tests/window_image_search.rs` draws the Search composer
+with an attached query picture and a completed picture-search turn.
 `tests/media.rs` has the frame of each scene too, of its colour,
 from an index that keeps the bytes of its files and from one that
 does not, and what is said of an index that was moved, of a video
