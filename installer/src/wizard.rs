@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use aildb::error::{Error, Result};
-use aildb_desktop::theme;
+use aildb_desktop::{settings::Settings, theme};
 use iced::Task;
 use iced::futures::StreamExt;
 
@@ -210,6 +210,9 @@ pub struct Wizard {
     pub setup: Setup,
     pub step: Step,
     pub light: bool,
+    /// Whether nothing moves by itself, as the settings of a window
+    /// that is there already say.
+    pub still: bool,
     /// The licences of the second step, and the one that is shown.
     pub licences: Vec<Licence>,
     pub shown: usize,
@@ -265,6 +268,10 @@ impl Wizard {
         Wizard {
             step: if remove { Step::Remove } else { Step::Welcome },
             light: false,
+            still: setup
+                .settings
+                .as_deref()
+                .is_some_and(|file| Settings::load(file).still),
             licences,
             shown: 0,
             agreed: Agreed::default(),

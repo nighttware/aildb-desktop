@@ -1,7 +1,8 @@
 //! The window of the installer drawn, with the palette, the styles
-//! and the icons of aildb-desktop: a bar that names the steps, the
-//! step that is shown as a card, and the buttons that go back and on.
+//! and the icons of aildb-desktop: the steps at the left, the one that
+//! is shown beside them, and under it the buttons that go back and on.
 
+use aildb_desktop::glow::{Pace, glow};
 use aildb_desktop::icons::{Icon, Tone, icon};
 use aildb_desktop::theme::{self, BannerKind};
 use iced::widget::{
@@ -16,6 +17,9 @@ use crate::wizard::{Chosen, Message, Other, Step, Wizard};
 
 type El<'a> = Element<'a, Message>;
 
+/// The space between a side of a step and what it says.
+const SIDE: f32 = 28.0;
+
 fn h_rule<'a>() -> El<'a> {
     container(space().height(1))
         .width(Length::Fill)
@@ -23,12 +27,18 @@ fn h_rule<'a>() -> El<'a> {
         .into()
 }
 
+/// A title, in the weight of titles.
+fn title<'a>(said: impl text::IntoFragment<'a>, size: f32) -> iced::widget::Text<'a> {
+    text(said).size(size).font(theme::MEDIUM)
+}
+
 fn check<'a>(label: &'a str, on: bool, f: impl Fn(bool) -> Message + 'a) -> El<'a> {
     checkbox(on)
         .label(label)
-        .text_size(13)
-        .size(16)
-        .spacing(7)
+        .text_size(14)
+        .size(17)
+        .spacing(9)
+        .style(theme::check)
         .on_toggle(f)
         .into()
 }
@@ -40,31 +50,21 @@ fn field<'a>(
     on: impl Fn(String) -> Message + 'a,
 ) -> Column<'a, Message> {
     column![
-        text(label).size(12).style(theme::secondary_text),
+        text(label).size(13).style(theme::secondary_text),
         text_input(hint, value)
             .on_input(on)
             .padding([9, 11])
-            .size(14)
+            .size(13)
             .style(theme::field_input),
     ]
-    .spacing(5)
+    .spacing(6)
 }
 
-/// A button with an icon before its words; one without a message is
-/// shown as not to be pressed.
-fn action<'a>(kind: Icon, label: &'a str, accent: bool, message: Option<Message>) -> El<'a> {
-    let tone = match (accent, message.is_some()) {
-        (_, false) => Tone::Muted,
-        (true, true) => Tone::OnAccent,
-        (false, true) => Tone::Secondary,
-    };
-    let b = button(
-        row![icon(kind, 14.0, tone), text(label).size(13)]
-            .spacing(8)
-            .align_y(Alignment::Center),
-    )
-    .padding([10, 16])
-    .on_press_maybe(message);
+/// A button; one without a message is shown as not to be pressed.
+fn action<'a>(label: &'a str, accent: bool, message: Option<Message>) -> El<'a> {
+    let b = button(title(label, 13.0).wrapping(text::Wrapping::None))
+        .padding([9, 16])
+        .on_press_maybe(message);
     if accent {
         b.style(theme::accent_button).into()
     } else {
@@ -72,45 +72,46 @@ fn action<'a>(kind: Icon, label: &'a str, accent: bool, message: Option<Message>
     }
 }
 
-fn heading<'a>(kind: Icon, title: &'a str, under: impl Into<String>) -> El<'a> {
-    row![
-        icon(kind, 22.0, Tone::Accent),
-        column![
-            text(title).size(20),
-            text(under.into()).size(13).style(theme::secondary_text),
-        ]
-        .spacing(2)
-        .width(Length::Fill),
-    ]
-    .spacing(12)
-    .align_y(Alignment::Center)
-    .into()
+/// What a step is, and what it says of itself.
+fn heading<'a>(said: &'a str, under: impl Into<String>) -> El<'a> {
+    let under = under.into();
+    column![title(said, 24.0)]
+        .push((!under.is_empty()).then(|| {
+            text(under)
+                .size(14)
+                .line_height(1.4)
+                .style(theme::secondary_text)
+        }))
+        .spacing(6)
+        .width(Length::Fill)
+        .into()
 }
 
-fn banner<'a>(kind: BannerKind, what: Icon, tone: Tone, line: String) -> El<'a> {
+/// What a person has to know: a triangle and the words.
+fn notice<'a>(kind: BannerKind, line: String) -> El<'a> {
     container(
-        row![icon(what, 15.0, tone), text(line).size(13)]
-            .spacing(9)
-            .align_y(Alignment::Center),
+        row![
+            container(icon(Icon::Triangle, 11.0, Tone::Danger)).padding(Padding::ZERO.top(3)),
+            text(line).size(13).line_height(1.4).width(Length::Fill),
+        ]
+        .spacing(8),
     )
-    .padding([10, 12])
     .width(Length::Fill)
     .style(move |t: &iced::Theme| theme::status_banner(t, kind))
     .into()
 }
 
-fn card<'a>(content: impl Into<El<'a>>) -> El<'a> {
-    container(content)
-        .padding(18)
+/// A part of a step, under a rule.
+fn section<'a>(content: impl Into<El<'a>>) -> El<'a> {
+    column![h_rule(), container(content).padding([16, 0])]
         .width(Length::Fill)
-        .style(theme::card)
         .into()
 }
 
 /// A step that is longer than the window, with room for the bar it
 /// is moved by.
 fn scrolled<'a>(content: Column<'a, Message>) -> El<'a> {
-    scrollable(container(content).padding(Padding::ZERO.right(18)))
+    scrollable(container(content).padding(Padding::ZERO.right(SIDE).bottom(18)))
         .height(Length::Fill)
         .style(theme::subtle_scrollable)
         .into()
@@ -326,89 +327,138 @@ impl Wizard {
             Step::Failed => self.view_failed(),
             Step::Remove | Step::Removing | Step::Removed => self.view_remove(),
         };
+        // a step that is scrolled has its bar in the space at its side
+        let scrolls = matches!(
+            self.step,
+            Step::Welcome | Step::Card | Step::Models | Step::Options | Step::Done
+        );
         let page = column![
-            self.view_top(),
-            h_rule(),
-            container(
-                container(body)
-                    .max_width(780)
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-            )
-            .padding(24)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill),
-            h_rule(),
+            container(body)
+                .padding(Padding {
+                    top: 22.0,
+                    right: if scrolls { 0.0 } else { SIDE },
+                    bottom: 0.0,
+                    left: SIDE,
+                })
+                .width(Length::Fill)
+                .height(Length::Fill),
+            container(space().height(1))
+                .width(Length::Fill)
+                .style(theme::strong_hairline),
             self.view_bottom(),
         ];
-        container(page)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::canvas_bg)
-            .into()
+        container(row![
+            self.view_steps(),
+            container(space().width(1))
+                .height(Length::Fill)
+                .style(theme::hairline),
+            page
+        ])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::canvas_bg)
+        .into()
+    }
+
+    /// How often a light passes over a word: never for who asked the
+    /// window for no movement.
+    fn pace(&self, pace: Pace) -> Pace {
+        match self.still {
+            true => Pace::Still,
+            false => pace,
+        }
     }
 
     /// The name of the program, the steps with the one that is shown
-    /// marked, and the switch of the theme.
-    fn view_top(&self) -> El<'_> {
-        let mut steps = row![].spacing(6).align_y(Alignment::Center);
-        let at = Step::NAMED
-            .iter()
-            .position(|(step, _)| *step == self.step)
-            .or(matches!(self.step, Step::Done | Step::Failed).then_some(4));
+    /// marked and those before it ticked, and the switch of the
+    /// palette.
+    fn view_steps(&self) -> El<'_> {
+        let mut steps = column![].spacing(2);
+        let at = match self.step {
+            Step::Done => Some(Step::NAMED.len()),
+            Step::Failed => Some(Step::NAMED.len() - 1),
+            shown => Step::NAMED.iter().position(|(step, _)| *step == shown),
+        };
         if let Some(at) = at {
             for (i, (_, name)) in Step::NAMED.iter().enumerate() {
-                if i > 0 {
-                    steps = steps.push(text("\u{b7}").size(12).style(theme::muted_text));
-                }
-                let label = text(format!("{}  {name}", i + 1)).size(12);
-                steps = steps.push(if i == at {
-                    row![
-                        icon(Icon::Diamond, 9.0, Tone::Accent),
-                        label.style(theme::accent_text)
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center)
-                } else if i < at {
-                    row![
-                        icon(Icon::Dot, 8.5, Tone::Success),
-                        label.style(theme::secondary_text),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center)
-                } else {
-                    row![
-                        icon(Icon::Square, 8.0, Tone::Muted),
-                        label.style(theme::muted_text)
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center)
-                });
+                let shown = i == at;
+                let mark: El = match i < at {
+                    true => icon(Icon::Check, 15.0, Tone::Success),
+                    false => text((i + 1).to_string())
+                        .font(theme::MONO)
+                        .size(13)
+                        .center()
+                        .width(15)
+                        .style(match shown {
+                            true => theme::accent_text,
+                            false => theme::muted_text,
+                        })
+                        .into(),
+                };
+                let (font, style): (_, fn(&iced::Theme) -> text::Style) = match i.cmp(&at) {
+                    std::cmp::Ordering::Less => (theme::SANS, theme::secondary_text),
+                    std::cmp::Ordering::Equal => (theme::MEDIUM, theme::primary_text),
+                    std::cmp::Ordering::Greater => (theme::SANS, theme::muted_text),
+                };
+                steps = steps.push(
+                    container(
+                        row![mark, text(*name).size(14).font(font).style(style)]
+                            .spacing(12)
+                            .align_y(Alignment::Center),
+                    )
+                    .padding([9, 12])
+                    .width(Length::Fill)
+                    .style(theme::marked(shown)),
+                );
             }
         }
-        let theme_icon = if self.light { Icon::Moon } else { Icon::Sun };
-        container(
-            row![
-                icon(Icon::Brand, 20.0, Tone::Accent),
-                text("aildb").size(16),
-                text("installer").size(13).style(theme::muted_text),
-                space().width(Length::Fill),
-                steps,
-                space().width(Length::Fill),
-                container(
-                    button(icon(theme_icon, 16.0, Tone::Secondary))
-                        .padding(7)
-                        .style(theme::ghost_button(false))
-                        .on_press(Message::Theme)
-                )
-                .id(Id::new("theme")),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
+        let (theme_icon, theme_name) = match self.light {
+            true => (Icon::Moon, "Dark mode"),
+            false => (Icon::Sun, "Light mode"),
+        };
+        let toggle = container(
+            button(
+                row![
+                    icon(theme_icon, 16.0, Tone::Secondary),
+                    glow(theme_name, 14.0, self.pace(Pace::Idle)),
+                ]
+                .spacing(11)
+                .align_y(Alignment::Center),
+            )
+            .padding([9, 12])
+            .width(Length::Fill)
+            .style(theme::ghost_button(false))
+            .on_press(Message::Theme),
         )
-        .padding([12, 20])
-        .width(Length::Fill)
+        .id(Id::new("theme"));
+        container(
+            column![
+                container(
+                    row![
+                        icon(Icon::Brand, 24.0, Tone::Accent),
+                        title("aildb", 20.0),
+                        text("installer").size(13).style(theme::muted_text),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([0, 10])
+                .height(56)
+                .align_y(Alignment::Center),
+                space().height(8),
+                container(steps).height(Length::Fill),
+                toggle,
+            ]
+            .width(Length::Fill),
+        )
+        .padding(Padding {
+            top: 0.0,
+            right: 10.0,
+            bottom: 10.0,
+            left: 10.0,
+        })
+        .width(220)
+        .height(Length::Fill)
         .style(theme::sidebar)
         .into()
     }
@@ -416,53 +466,21 @@ impl Wizard {
     /// The buttons that go back and on, as the step has them.
     fn view_bottom(&self) -> El<'_> {
         let next = self.can_next().then_some(Message::Next);
-        let mut buttons = row![].spacing(10).align_y(Alignment::Center);
-        match self.step {
-            Step::Welcome => {
-                buttons = buttons.push(space().width(Length::Fill));
-                buttons = buttons.push(action(Icon::ChevronRight, "Begin", true, next));
-            }
-            Step::Licences | Step::Card => {
-                buttons = buttons.push(action(
-                    Icon::ChevronLeft,
-                    "Back",
-                    false,
-                    Some(Message::Back),
-                ));
-                buttons = buttons.push(space().width(Length::Fill));
-                buttons = buttons.push(action(Icon::ChevronRight, "Next", true, next));
-            }
-            Step::Models => {
-                buttons = buttons.push(action(
-                    Icon::ChevronLeft,
-                    "Back",
-                    false,
-                    Some(Message::Back),
-                ));
-                buttons = buttons.push(space().width(Length::Fill));
-                // why the button gives nothing, where it does not
-                if let Some(waits) = self.waits_models() {
-                    buttons = buttons.push(text(waits).size(12).style(theme::accent_text));
-                }
-                buttons = buttons.push(action(Icon::ChevronRight, "Next", true, next));
-            }
-            Step::Options => {
-                buttons = buttons.push(action(
-                    Icon::ChevronLeft,
-                    "Back",
-                    false,
-                    Some(Message::Back),
-                ));
-                buttons = buttons.push(space().width(Length::Fill));
-                // why the button gives nothing, where it does not
-                if let Some(waits) = self.waits() {
-                    buttons = buttons.push(text(waits).size(12).style(theme::accent_text));
-                }
-                buttons = buttons.push(action(Icon::Play, "Install", true, next));
-            }
+        let back = || action("Back", false, Some(Message::Back));
+        // why the button gives nothing, where it does not
+        let waits =
+            |why: Option<String>| why.map(|why| text(why).size(13).style(theme::accent_text));
+        let gap = || space().width(Length::Fill);
+        let buttons = match self.step {
+            Step::Welcome => row![gap(), action("Begin", true, next)],
+            Step::Licences | Step::Card => row![back(), gap(), action("Next", true, next)],
+            Step::Models => row![back(), gap()]
+                .push(waits(self.waits_models()))
+                .push(action("Next", true, next)),
+            Step::Options => row![back(), gap()]
+                .push(waits(self.waits()))
+                .push(container(action("Install", true, next)).id(Id::new("install"))),
             Step::Installing => {
-                buttons = buttons.push(space().width(Length::Fill));
-                let stops = self.fetched.is_some();
                 let label = if crate::install::FETCHING.contains(&self.part)
                     || self.part == crate::install::CHECKING
                 {
@@ -472,144 +490,124 @@ impl Wizard {
                 } else {
                     "Stop the fetch"
                 };
-                buttons = buttons.push(action(
-                    Icon::Stop,
-                    label,
-                    false,
-                    stops.then_some(Message::Stop),
-                ));
+                let stops = self.fetched.is_some().then_some(Message::Stop);
+                row![gap(), action(label, false, stops)]
             }
-            Step::Done => {
-                buttons = buttons.push(action(Icon::Close, "Close", false, Some(Message::Close)));
-                buttons = buttons.push(space().width(Length::Fill));
-                buttons = buttons.push(action(Icon::Play, "Open aildb", true, Some(Message::Open)));
-            }
-            Step::Failed => {
-                buttons = buttons.push(action(
-                    Icon::ChevronLeft,
-                    "Back",
-                    false,
-                    Some(Message::Back),
-                ));
-                buttons = buttons.push(space().width(Length::Fill));
-                buttons = buttons.push(action(Icon::Close, "Close", false, Some(Message::Close)));
-            }
+            Step::Done => row![
+                action("Close", false, Some(Message::Close)),
+                gap(),
+                action("Open aildb", true, Some(Message::Open)),
+            ],
+            Step::Failed => row![back(), gap(), action("Close", false, Some(Message::Close))],
             Step::Remove => {
-                buttons = buttons.push(action(
-                    Icon::ChevronLeft,
-                    "Back",
-                    false,
-                    Some(Message::Back),
-                ));
-                buttons = buttons.push(space().width(Length::Fill));
-                let there = self.installed().is_some();
-                buttons = buttons.push(action(
-                    Icon::Close,
-                    "Uninstall",
-                    true,
-                    there.then_some(Message::Remove),
-                ));
+                let there = self.installed().is_some().then_some(Message::Remove);
+                row![back(), gap(), action("Uninstall", true, there)]
             }
-            Step::Removing => buttons = buttons.push(space().width(Length::Fill)),
-            Step::Removed => {
-                buttons = buttons.push(space().width(Length::Fill));
-                buttons = buttons.push(action(Icon::Close, "Close", true, Some(Message::Close)));
-            }
-        }
-        container(buttons)
-            .padding([12, 24])
+            Step::Removing => row![space().height(36)],
+            Step::Removed => row![gap(), action("Close", true, Some(Message::Close))],
+        };
+        container(buttons.spacing(12).align_y(Alignment::Center))
+            .padding([14.0, SIDE])
             .width(Length::Fill)
+            .style(theme::composer)
             .into()
     }
 
     fn view_welcome(&self) -> El<'_> {
+        let line = |kind: Icon, what: &'static str| -> El<'_> {
+            column![
+                h_rule(),
+                row![
+                    icon(kind, 16.0, Tone::Accent),
+                    text(what).size(14).line_height(1.4).width(Length::Fill)
+                ]
+                .spacing(14)
+                .padding([12, 0])
+                .align_y(Alignment::Center),
+            ]
+            .into()
+        };
         let mut content = column![
-            icon(Icon::Brand, 44.0, Tone::Accent),
-            text("Install aildb").size(26),
+            space().height(14),
+            title("Install aildb", 34.0),
             text(
                 "A local vector database in one file: index a directory and search it in \
                  words, with no server and nothing else to install."
             )
-            .size(14)
-            .width(Length::Fill)
-            .center()
+            .size(15)
+            .line_height(1.45)
             .style(theme::secondary_text),
-        ]
-        .spacing(12)
-        .align_x(Alignment::Center);
-
-        let line = |kind: Icon, what: &'static str| -> El<'_> {
-            row![icon(kind, 16.0, Tone::Accent), text(what).size(13)]
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .into()
-        };
-        content = content.push(card(
+            space().height(14),
             column![
-                text("This installer").size(15),
-                line(Icon::Search, "puts the window aildb-desktop and the command aildb on this machine,"),
-                line(Icon::Index, "in the variant that fits its graphics card,"),
-                line(Icon::Database, "fetches an embedding model, so that the first index needs nothing more,"),
-                line(Icon::Plug, "and keeps a list of all it writes, by which it is taken away again."),
-                text(format!(
-                    "Version {}. It writes into your own directories and asks for no administrator.",
-                    crate::VERSION
-                ))
-                .size(12)
-                .style(theme::muted_text),
-            ]
-            .spacing(10),
-        ));
+                line(
+                    Icon::Search,
+                    "Puts the window aildb-desktop and the command aildb on this machine"
+                ),
+                line(Icon::Index, "Takes the variant that fits its graphics card"),
+                line(
+                    Icon::Database,
+                    "Fetches an embedding model, so that the first index needs nothing more"
+                ),
+                line(
+                    Icon::List,
+                    "Keeps a list of all it writes, by which it is taken away again"
+                ),
+                h_rule(),
+            ],
+            text(format!(
+                "Version {}. It writes into your own directories and asks for no administrator.",
+                crate::VERSION
+            ))
+            .size(13)
+            .style(theme::muted_text),
+        ]
+        .spacing(12);
         if let Some(manifest) = self.installed() {
-            content = content.push(
+            content = content.push(space().height(8)).push(
                 row![
-                    container(banner(
-                        BannerKind::Neutral,
-                        Icon::Alert,
-                        Tone::Secondary,
-                        format!(
-                            "aildb {} ({}) is installed in {}. Installing puts this version in its place.",
-                            manifest.version, manifest.variant, self.dir
-                        ),
+                    text(format!(
+                        "aildb {} ({}) is installed in {}. Installing puts this version in its \
+                         place.",
+                        manifest.version, manifest.variant, self.dir
                     ))
+                    .size(13)
+                    .line_height(1.4)
                     .width(Length::Fill),
-                    action(Icon::Close, "Uninstall it", false, Some(Message::Remove)),
+                    action("Uninstall it", false, Some(Message::Remove)),
                 ]
-                .spacing(10)
+                .spacing(16)
                 .align_y(Alignment::Center),
             );
         }
-        container(content.spacing(16).max_width(620))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+        scrolled(content)
     }
 
     fn view_licences(&self) -> El<'_> {
-        let mut list = column![].spacing(2);
+        let mut list = column![];
         for (at, licence) in self.licences.iter().enumerate() {
+            let shown = at == self.shown;
             list = list.push(
                 button(
-                    column![
-                        text(licence.of.as_str()).size(13),
+                    row![
+                        text(licence.of.as_str()).size(13).width(Length::Fill),
                         text(licence.licence.as_str())
-                            .size(11)
-                            .style(theme::muted_text),
+                            .size(12)
+                            .style(theme::secondary_text),
                     ]
-                    .spacing(1),
+                    .spacing(16)
+                    .align_y(Alignment::Center),
                 )
                 .width(Length::Fill)
-                .padding([6, 10])
-                .style(theme::nav_item(at == self.shown))
+                .padding([7, 12])
+                .style(theme::nav_item(shown))
                 .on_press(Message::Shown(at)),
             );
         }
         let shown = &self.licences[self.shown.min(self.licences.len() - 1)];
+        // the text under the list and not beside it: most licences are
+        // written in lines of 75 letters, which it has the width of so
         column![
             heading(
-                Icon::List,
                 "Licences",
                 format!(
                     "What is installed is distributed under these: aildb, llama.cpp, and the {} \
@@ -617,37 +615,30 @@ impl Wizard {
                     licences::third_party().len()
                 )
             ),
+            column![
+                h_rule(),
+                scrollable(list)
+                    .height(172)
+                    .width(Length::Fill)
+                    .style(theme::subtle_scrollable),
+                h_rule(),
+            ],
             row![
-                container(
-                    scrollable(container(list).padding(6).width(Length::Fill))
-                        .height(Length::Fill)
-                        .style(theme::subtle_scrollable)
-                )
-                .width(270)
-                .height(Length::Fill)
-                .style(theme::card),
-                column![
-                    row![
-                        text(shown.of.as_str()).size(14),
-                        space().width(Length::Fill),
-                        text(shown.source.as_str())
-                            .size(11)
-                            .style(theme::muted_text),
-                    ]
-                    .align_y(Alignment::Center),
-                    licence_text(shown, Length::Fill),
-                ]
-                .spacing(8)
-                .width(Length::Fill)
-                .height(Length::Fill),
+                title(shown.of.as_str(), 14.0).width(Length::Fill),
+                text(shown.source.as_str())
+                    .size(12)
+                    .style(theme::muted_text)
+                    .wrapping(text::Wrapping::None),
             ]
-            .spacing(12)
-            .height(Length::Fill),
+            .spacing(16)
+            .align_y(Alignment::Center),
+            licence_text(shown, Length::Fill),
             container(check(
                 "I have read and agree to these licences",
                 self.agreed.licences,
                 Message::Agree
             ))
+            .padding(Padding::ZERO.bottom(16))
             .id(Id::new("agree")),
         ]
         .spacing(14)
@@ -657,77 +648,59 @@ impl Wizard {
 
     fn view_card(&self) -> El<'_> {
         let mut content = column![heading(
-            Icon::Index,
             "Graphics card",
             "aildb computes embeddings on a card only in a variant that was built for it."
         )]
         .spacing(14);
         match &self.found {
             None => {
-                content = content.push(banner(
-                    BannerKind::Neutral,
-                    Icon::Refresh,
-                    Tone::Secondary,
-                    "Looking at this machine".to_string(),
-                ));
+                content =
+                    content.push(glow("Looking at this machine", 14.0, self.pace(Pace::Busy)));
             }
             Some(Err(why)) => {
-                content = content.push(banner(
-                    BannerKind::Danger,
-                    Icon::Alert,
-                    Tone::Danger,
-                    why.clone(),
-                ));
+                content = content.push(notice(BannerKind::Danger, why.clone()));
             }
             Some(Ok(_)) => {
+                let mut variants = column![];
                 for choice in self.choices() {
                     let chosen = choice.variant == self.variant;
-                    let title = match choice.variant.as_str() {
+                    let name = match choice.variant.as_str() {
                         "cuda" => "CUDA, a card of NVIDIA",
                         "vulkan" => "Vulkan, a card of any maker",
                         "metal" => "Metal",
                         _ => "The processor alone",
                     };
-                    let mut meta = row![].spacing(10).align_y(Alignment::Center);
-                    if choice.recommended {
-                        meta =
-                            meta.push(text("Fits this machine").size(12).style(theme::accent_text));
-                    }
-                    if !choice.works {
-                        meta = meta.push(
-                            row![
-                                icon(Icon::Square, 8.5, Tone::Muted),
-                                text("Not on this machine")
-                                    .size(12)
-                                    .style(theme::muted_text),
-                            ]
-                            .spacing(6)
-                            .align_y(Alignment::Center),
-                        );
-                    }
-                    let mark = if chosen { Icon::Check } else { Icon::Index };
-                    let tone = if chosen { Tone::Accent } else { Tone::Muted };
-                    content = content.push(
+                    let (meta, style): (_, fn(&iced::Theme) -> text::Style) =
+                        match (choice.works, choice.recommended) {
+                            (false, _) => ("Not on this machine", theme::muted_text),
+                            (true, true) => ("Fits this machine", theme::accent_text),
+                            (true, false) => ("", theme::muted_text),
+                        };
+                    let name = title(name, 15.0);
+                    variants = variants.push(h_rule()).push(
                         container(
                             button(
                                 row![
-                                    icon(mark, 18.0, tone),
+                                    container(space().width(16).height(16))
+                                        .style(theme::radio(chosen)),
                                     column![
-                                        row![text(title).size(14).width(Length::Fill), meta]
-                                            .spacing(10)
-                                            .align_y(Alignment::Center),
+                                        match choice.works {
+                                            true => name,
+                                            false => name.style(theme::muted_text),
+                                        },
                                         text(choice.said.clone())
-                                            .size(12)
+                                            .size(13)
                                             .style(theme::secondary_text),
                                     ]
                                     .spacing(3)
                                     .width(Length::Fill),
+                                    text(meta).size(13).style(style),
                                 ]
-                                .spacing(12)
+                                .spacing(14)
                                 .align_y(Alignment::Center),
                             )
                             .width(Length::Fill)
-                            .padding([9, 14])
+                            .padding([12, 14])
                             .style(theme::result_row(chosen))
                             .on_press_maybe(
                                 choice
@@ -738,10 +711,11 @@ impl Wizard {
                         .id(Id::from(format!("variant-{}", choice.variant))),
                     );
                 }
+                content = content.push(variants.push(h_rule()));
                 if self.variant == "cuda" {
                     let licence = licences::cuda();
                     let mut about = column![
-                        text("The libraries of NVIDIA CUDA").size(14),
+                        title("The libraries of NVIDIA CUDA", 15.0),
                         licence_text(&licence, 104.0),
                     ]
                     .spacing(8);
@@ -760,7 +734,7 @@ impl Wizard {
                                 .size(12)
                                 .style(theme::secondary_text)
                                 .width(Length::Fill),
-                                action(Icon::Folder, "Use a file", false, Some(Message::PickCuda)),
+                                action("Use a file", false, Some(Message::PickCuda)),
                             ]
                             .spacing(10)
                             .align_y(Alignment::Center),
@@ -774,7 +748,7 @@ impl Wizard {
                         ))
                         .id(Id::new("agree-cuda")),
                     );
-                    content = content.push(card(about));
+                    content = content.push(about);
                 }
             }
         }
@@ -782,17 +756,17 @@ impl Wizard {
     }
 
     fn view_options(&self) -> El<'_> {
-        let files = card(
+        let files = section(
             column![
-                text("Where").size(15),
+                title("Where", 15.0),
                 row![
                     field("Directory of the files", "", &self.dir, Message::Dir)
                         .width(Length::Fill),
-                    action(Icon::Folder, "Browse", false, Some(Message::PickDir)),
+                    action("Browse", false, Some(Message::PickDir)),
                 ]
                 .spacing(10)
                 .align_y(Alignment::End),
-                row![
+                column![
                     check(
                         "The commands aildb and aildb-desktop found by their names",
                         self.wanted.path,
@@ -804,13 +778,12 @@ impl Wizard {
                         Message::Shortcut
                     ),
                 ]
-                .spacing(20),
+                .spacing(10),
             ]
             .spacing(12),
         );
         let mut content = column![
             heading(
-                Icon::Sliders,
                 "Options",
                 format!("The variant {} is installed.", self.variant)
             ),
@@ -821,20 +794,17 @@ impl Wizard {
         let in_the_way = self.in_the_way();
         if !in_the_way.is_empty() {
             let names: Vec<String> = in_the_way.iter().map(|p| p.display().to_string()).collect();
-            content = content.push(card(
+            content = content.push(section(
                 column![
-                    row![
-                        icon(Icon::Alert, 16.0, Tone::Accent),
-                        text(format!(
+                    notice(
+                        BannerKind::Neutral,
+                        format!(
                             "{} {} another program of that name. Left as it is, the new command \
                              is not found by its name.",
                             names.join(" and "),
                             if names.len() == 1 { "is" } else { "are" }
-                        ))
-                        .size(13)
-                        .width(Length::Fill),
-                    ]
-                    .spacing(10),
+                        ),
+                    ),
                     container(check(
                         "Give it the name <name>.before-aildb-installer, which the removal undoes",
                         self.wanted.replace,
@@ -855,7 +825,6 @@ impl Wizard {
     /// each in the window whole, with nothing to scroll.
     fn view_models(&self) -> El<'_> {
         let mut content = column![heading(
-            Icon::Database,
             "Models",
             format!(
                 "What the variant {} is given to embed and to hear with.",
@@ -873,7 +842,7 @@ impl Wizard {
                 .on_press_maybe(message)
         };
         let mut model = column![
-            text("What will you index?").size(15),
+            title("What will you index?", 15.0),
             // every model embeds these: the line is no question
             row![
                 icon(Icon::Check, 14.0, Tone::Accent),
@@ -967,7 +936,7 @@ impl Wizard {
                             Message::ModelFile
                         )
                         .width(Length::Fill),
-                        action(Icon::Folder, "Browse", false, Some(Message::PickModel)),
+                        action("Browse", false, Some(Message::PickModel)),
                     ]
                     .spacing(10)
                     .align_y(Alignment::End),
@@ -1004,7 +973,7 @@ impl Wizard {
         for note in notes {
             model = model.push(text(note).size(12).style(theme::secondary_text));
         }
-        content = content.push(card(model));
+        content = content.push(section(model));
         scrolled(content)
     }
 
@@ -1021,7 +990,7 @@ impl Wizard {
                 ));
             }
             let mut server = column![
-                text("MCP server").size(15),
+                title("MCP server", 15.0),
                 text(
                     "An agent searches a directory that aildb indexed through the server \
                      aildb mcp. Name a directory to add its server to the clients on this \
@@ -1032,7 +1001,7 @@ impl Wizard {
                 .style(theme::secondary_text),
                 row![
                     field("Directory", "none", &self.mcp_dir, Message::McpDir).width(Length::Fill),
-                    action(Icon::Folder, "Browse", false, Some(Message::PickMcpDir)),
+                    action("Browse", false, Some(Message::PickMcpDir)),
                 ]
                 .spacing(10)
                 .align_y(Alignment::End),
@@ -1051,13 +1020,13 @@ impl Wizard {
                     .style(theme::accent_text),
                 );
             }
-            content = content.push(card(server));
+            content = content.push(section(server));
         }
         scrolled(content)
     }
 
     fn view_installing(&self) -> El<'_> {
-        let mut progress = column![text(self.part).size(14)].spacing(10);
+        let mut progress = column![glow(self.part, 15.0, self.pace(Pace::Busy))].spacing(10);
         // which model it is, once the installation knows: beside
         // the bytes of a fetch, or, where nothing is fetched, while
         // the files that are there are read
@@ -1067,7 +1036,11 @@ impl Wizard {
         }
         match self.fetched {
             Some((done, of)) if of > 0 => {
-                progress = progress.push(progress_bar(0.0..=of as f32, done as f32));
+                progress = progress.push(
+                    progress_bar(0.0..=of as f32, done as f32)
+                        .girth(4)
+                        .style(theme::progress),
+                );
                 progress = progress.push(
                     text(format!("{} of {}", megabytes(done), megabytes(of)))
                         .size(12)
@@ -1082,11 +1055,10 @@ impl Wizard {
         }
         column![
             heading(
-                Icon::Play,
                 "Installing",
                 format!("The variant {} into {}", self.variant, self.dir)
             ),
-            card(progress),
+            section(progress),
         ]
         .spacing(14)
         .into()
@@ -1096,7 +1068,6 @@ impl Wizard {
         let mut content = column![].spacing(14);
         if let Some(done) = &self.done {
             content = content.push(heading(
-                Icon::Check,
                 "aildb is installed",
                 format!(
                     "Version {}, the variant {}, in {}",
@@ -1106,16 +1077,11 @@ impl Wizard {
                 ),
             ));
             for note in &done.notes {
-                content = content.push(banner(
-                    BannerKind::Neutral,
-                    Icon::Alert,
-                    Tone::Secondary,
-                    note.clone(),
-                ));
+                content = content.push(notice(BannerKind::Neutral, note.clone()));
             }
-            content = content.push(card(
+            content = content.push(section(
                 column![
-                    text("What now").size(15),
+                    title("What now", 15.0),
                     text(if self.model_is_there() {
                         "Open aildb, choose a directory and index it: the model and its prefixes are already there."
                     } else {
@@ -1138,12 +1104,7 @@ impl Wizard {
             ));
         }
         if let Some(why) = &self.error {
-            content = content.push(banner(
-                BannerKind::Danger,
-                Icon::Alert,
-                Tone::Danger,
-                why.clone(),
-            ));
+            content = content.push(notice(BannerKind::Danger, why.clone()));
         }
         scrolled(content)
     }
@@ -1151,7 +1112,6 @@ impl Wizard {
     fn view_failed(&self) -> El<'_> {
         let mut content = column![
             heading(
-                Icon::Alert,
                 "aildb was not installed",
                 if self.cuda_not_fetched() {
                     "Nothing was written."
@@ -1159,18 +1119,13 @@ impl Wizard {
                     "What the installation wrote was taken away again."
                 }
             ),
-            banner(
-                BannerKind::Danger,
-                Icon::Alert,
-                Tone::Danger,
-                self.error.clone().unwrap_or_default()
-            ),
+            notice(BannerKind::Danger, self.error.clone().unwrap_or_default()),
         ]
         .spacing(14);
         if self.cuda_not_fetched() {
-            content = content.push(card(
+            content = content.push(section(
                 column![
-                    text("The variant of CUDA is not in this installer").size(15),
+                    title("The variant of CUDA is not in this installer", 15.0),
                     text(
                         "It is fetched from the release of aildb-desktop, and the fetch failed. \
                          In the step of the graphics card, Use a file names the archive \
@@ -1180,12 +1135,7 @@ impl Wizard {
                     )
                     .size(13)
                     .style(theme::secondary_text),
-                    action(
-                        Icon::Index,
-                        "Choose the graphics card",
-                        false,
-                        Some(Message::ToCard)
-                    ),
+                    action("Choose the graphics card", false, Some(Message::ToCard)),
                 ]
                 .spacing(12),
             ));
@@ -1199,23 +1149,16 @@ impl Wizard {
             Step::Removed => {
                 content = content.push(match &self.error {
                     Some(why) => column![
-                        heading(Icon::Alert, "aildb was not uninstalled", ""),
-                        banner(BannerKind::Danger, Icon::Alert, Tone::Danger, why.clone()),
+                        heading("aildb was not uninstalled", ""),
+                        notice(BannerKind::Danger, why.clone()),
                     ]
                     .spacing(14),
-                    None => column![heading(
-                        Icon::Check,
-                        "aildb is uninstalled",
+                    None => column![heading("aildb is uninstalled",
                         "What the installer wrote is gone. The settings of the window and your indexes stay."
                     )],
                 });
                 for line in &self.left {
-                    content = content.push(banner(
-                        BannerKind::Neutral,
-                        Icon::Alert,
-                        Tone::Secondary,
-                        line.clone(),
-                    ));
+                    content = content.push(notice(BannerKind::Neutral, line.clone()));
                 }
             }
             _ => {
@@ -1226,8 +1169,8 @@ impl Wizard {
                     ),
                     None => format!("Nothing is installed in {}", self.dir),
                 };
-                content = content.push(heading(Icon::Close, "Uninstall aildb", under));
-                content = content.push(card(
+                content = content.push(heading("Uninstall aildb", under));
+                content = content.push(section(
                     column![
                         text("The executables, the links to the commands, the shortcut and the model that was fetched are taken away, by the list that the installation kept.")
                             .size(13),
@@ -1238,12 +1181,7 @@ impl Wizard {
                     .spacing(8),
                 ));
                 if self.step == Step::Removing {
-                    content = content.push(banner(
-                        BannerKind::Neutral,
-                        Icon::Refresh,
-                        Tone::Secondary,
-                        "Removing".to_string(),
-                    ));
+                    content = content.push(glow("Removing", 14.0, self.pace(Pace::Busy)));
                 }
             }
         }

@@ -11,16 +11,19 @@ apart from the window, and has no embedding engine in it.
 
 Started without an argument, `aildb-installer` opens a window, drawn
 by iced with the palette, the styles and the icons of aildb-desktop.
-A bar at its top names the six steps and has the switch between the
-dark and the light palette; the step is below it, and at the bottom
-the buttons that go back and on. A button that cannot be pressed yet
+A column at its left names the six steps, those that are done with a
+tick, and has the switch between the dark and the light palette; the
+step is beside it, and under the step the buttons that go back and on.
+A light passes over the part that is running, unless the settings of a
+window that is there already keep it from moving (`still`,
+[desktop.md](desktop.md)). A button that cannot be pressed yet
 gives no message.
 
 1. **Welcome.** What the installer does. Where an installation is
    there already, its version and variant, and a button that goes
    to its removal.
 2. **Licences.** The list of what is installed with its licences,
-   and the text of the one that is chosen in it. `Next` waits for
+   and under it the text of the one that is chosen in it. `Next` waits for
    the agreement.
 3. **Graphics card.** The machine is looked at, on a thread of its
    own, and the variants are shown with what each computes on or

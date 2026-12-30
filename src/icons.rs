@@ -12,7 +12,6 @@ pub enum Icon {
     PanelLeft,
     Plus,
     Search,
-    ArrowUp,
     Sliders,
     Folder,
     FolderPlus,
@@ -30,20 +29,12 @@ pub enum Icon {
     Moon,
     Copy,
     Check,
-    Play,
-    Stop,
     Refresh,
     ChevronLeft,
     ChevronRight,
     Terminal,
-    Alert,
     Image,
-    /// Filled geometric shapes for shape + text status indicators
-    /// (no enclosing badge or pill).
-    Dot,
-    Square,
     Triangle,
-    Diamond,
 }
 
 /// How an icon chooses its stroke color from the active theme.
@@ -187,10 +178,6 @@ impl<Message> canvas::Program<Message> for Glyph {
             Icon::Search => {
                 frame.stroke(&Path::circle(pt(10.8, 10.8), 6.8 * scale), stroke);
                 line(&mut frame, 15.8, 15.8, 20.8, 20.8);
-            }
-            Icon::ArrowUp => {
-                line(&mut frame, 12.0, 19.0, 12.0, 5.0);
-                poly(&mut frame, &[(6.0, 11.0), (12.0, 5.0), (18.0, 11.0)], false);
             }
             Icon::Sliders => {
                 line(&mut frame, 4.0, 7.0, 9.0, 7.0);
@@ -371,23 +358,6 @@ impl<Message> canvas::Program<Message> for Glyph {
             Icon::Check => {
                 poly(&mut frame, &[(5.0, 12.5), (10.0, 17.5), (19.5, 7.0)], false);
             }
-            Icon::Play => {
-                let tri = Path::new(|b| {
-                    b.move_to(pt(7.0, 5.0));
-                    b.line_to(pt(19.0, 12.0));
-                    b.line_to(pt(7.0, 19.0));
-                    b.close();
-                });
-                frame.fill(&tri, color);
-            }
-            Icon::Stop => {
-                let sq = Path::rounded_rectangle(
-                    pt(6.0, 6.0),
-                    Size::new(12.0 * scale, 12.0 * scale),
-                    0.0.into(),
-                );
-                frame.fill(&sq, color);
-            }
             Icon::Refresh => {
                 let arc1 = Path::new(|b| {
                     b.move_to(pt(5.0, 11.0));
@@ -414,11 +384,6 @@ impl<Message> canvas::Program<Message> for Glyph {
                 poly(&mut frame, &[(5.0, 8.0), (10.5, 12.5), (5.0, 17.0)], false);
                 line(&mut frame, 12.5, 17.0, 19.5, 17.0);
             }
-            Icon::Alert => {
-                frame.stroke(&Path::circle(pt(12.0, 12.0), 8.5 * scale), stroke);
-                line(&mut frame, 12.0, 8.0, 12.0, 12.8);
-                frame.fill(&Path::circle(pt(12.0, 16.0), 1.1 * scale), color);
-            }
             Icon::Image => {
                 let rect = Path::rounded_rectangle(
                     pt(3.5, 4.5),
@@ -439,17 +404,6 @@ impl<Message> canvas::Program<Message> for Glyph {
                     false,
                 );
             }
-            Icon::Dot => {
-                frame.fill(&Path::circle(pt(12.0, 12.0), 7.5 * scale), color);
-            }
-            Icon::Square => {
-                let rect = Path::rounded_rectangle(
-                    pt(5.0, 5.0),
-                    Size::new(14.0 * scale, 14.0 * scale),
-                    0.0.into(),
-                );
-                frame.fill(&rect, color);
-            }
             Icon::Triangle => {
                 let tri = Path::new(|b| {
                     b.move_to(pt(12.0, 4.0));
@@ -458,16 +412,6 @@ impl<Message> canvas::Program<Message> for Glyph {
                     b.close();
                 });
                 frame.fill(&tri, color);
-            }
-            Icon::Diamond => {
-                let dia = Path::new(|b| {
-                    b.move_to(pt(12.0, 3.5));
-                    b.line_to(pt(20.5, 12.0));
-                    b.line_to(pt(12.0, 20.5));
-                    b.line_to(pt(3.5, 12.0));
-                    b.close();
-                });
-                frame.fill(&dia, color);
             }
         }
 

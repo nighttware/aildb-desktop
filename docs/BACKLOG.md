@@ -634,3 +634,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   width (2026-12-30): the button that runs a form and the progress are
   in view wherever it is scrolled
   ([page](../.agents/knowledge/architecture/window.md)).
+- [x] The installer drawn as the window is (2026-12-30): its steps at
+  the left, the variants as lines, and the step that is marked once an
+  installation ended or failed, which was the one of the options
+  ([page](../.agents/knowledge/architecture/installer.md)).
