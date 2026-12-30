@@ -1221,6 +1221,19 @@ pub fn search_directory(
     asked: &Asked,
     device: Option<&str>,
 ) -> Result<Found, String> {
+    search_directory_with(engines, dir, asked, device, || {})
+}
+
+/// Like `search_directory`, calling `after_embed` between computing
+/// the query vector and opening the verified index for scoring: for
+/// tests of a concurrent rebuild with another model.
+pub fn search_directory_with(
+    engines: &Engines,
+    dir: &Path,
+    asked: &Asked,
+    device: Option<&str>,
+    after_embed: impl FnOnce(),
+) -> Result<Found, String> {
     let run = || -> Result<Found, Error> {
         let picture = match &asked.image {
             Some(path) => Some(index::read_picture(path)?),
@@ -1279,9 +1292,12 @@ pub fn search_directory(
             })?,
             _ => texts.query(&asked.query)?,
         };
+        after_embed();
+        // Verify that the opened root still matches the model,
+        // projector and image_tokens that embedded the query.
+        let index = texts.open_matching(dir)?;
         let model = texts.config.model.clone();
         drop(held);
-        let index = Index::open(&index::index_path(dir))?;
         let partial = index::partial(&index.root().sections)?
             .into_iter()
             .map(|p| (p.path, p.pages))

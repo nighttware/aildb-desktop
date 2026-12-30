@@ -114,11 +114,39 @@ fn search_directory_by_picture_and_check_capabilities() {
         &engines,
         &text_dir,
         &Asked {
-            image: Some(query_path),
+            image: Some(query_path.clone()),
             ..Asked::default()
         },
         None,
     )
     .unwrap_err();
     assert!(err.contains("status 7"), "{err}");
+
+    // a concurrent rebuild with a same-dimension text-only model
+    // between embedding and scoring is refused instead of scoring the
+    // replacement index under the previous model's name
+    let swap_dir = dir.clone();
+    let err = work::search_directory_with(
+        &engines,
+        &dir,
+        &Asked {
+            image: Some(query_path),
+            stale: true,
+            ..Asked::default()
+        },
+        None,
+        move || {
+            std::fs::write(swap_dir.join("new.txt"), b"only in replacement\n").unwrap();
+            let text_only = aildb::index::Options {
+                model: Some("fake:64".into()),
+                ..Default::default()
+            };
+            aildb::index::run(&swap_dir, &text_only, &mut |_| {}).unwrap();
+        },
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("rebuilt with another model") && err.contains("status 3"),
+        "{err}"
+    );
 }
