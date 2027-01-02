@@ -499,8 +499,8 @@ pub struct App {
     pub in_words: bool,
     /// The repository that the index of the source in use is of.
     pub repository_of: Option<Commit>,
-    /// What a run of the Index view reads, where the source in use is
-    /// the index of a repository.
+    /// What a run of the Index view reads, where the index of the source
+    /// in use is of a repository.
     pub repository: Option<Repository>,
     /// The index of a repository that is asked for in the popup, while
     /// it is open.
@@ -704,12 +704,12 @@ impl App {
         let directory = target.as_deref().is_some_and(Path::is_dir);
         self.directory_images = pictures;
         self.in_words = directory || words;
-        // the index of a repository that lies in a directory as its
-        // own is searched there and refreshed as a file
+        // also where it lies in a directory as its own, which is open:
+        // no run on a directory writes the index of a repository
         self.repository = match (&repository, &target) {
-            (Some(of), Some(file)) if !directory => Some(Repository {
+            (Some(of), Some(target)) => Some(Repository {
                 from: of.url.clone(),
-                out: file.display().to_string(),
+                out: work::file_of(target).display().to_string(),
             }),
             _ => None,
         };
@@ -2047,7 +2047,10 @@ impl App {
                             if self.naming.take().is_some() {
                                 self.settings.tab = Tab::Index;
                             }
-                            if self.target() != Some(file.as_path()) {
+                            // a directory that has the file as its
+                            // index stays in use
+                            let same = self.target().is_some_and(|t| same_index(t, &file));
+                            if !same {
                                 self.settings.tab = match self.settings.tab {
                                     // what is read elsewhere stays
                                     Tab::Search => Tab::Index,

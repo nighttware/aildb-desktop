@@ -228,6 +228,45 @@ fn a_repository_indexed_searched_and_refreshed() {
     assert_eq!(app.indexing.model, "fake:32");
 }
 
+#[test]
+fn an_index_of_a_repository_in_a_directory_that_is_open() {
+    let Some(top) = no_tree_above("an_index_of_a_repository_in_a_directory_that_is_open") else {
+        return;
+    };
+    let dir = repository(top.path());
+    let folder = top.path().join("folder");
+    std::fs::create_dir(&folder).unwrap();
+    made_otherwise(&dir, &work::file_of(&folder));
+    let mut app = App::new(None);
+    send(&mut app, [Message::Open(folder.clone())]);
+    let of = app.repository.clone().unwrap();
+    assert_eq!(Path::new(&of.out), work::file_of(&folder));
+
+    // from Search and from the Index view
+    for (begin, file) in [
+        (Message::IndexAgain, "two.md"),
+        (Message::RunIndex, "three.md"),
+    ] {
+        std::fs::write(dir.join(file), "whale plankton\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-qm", file]);
+        send(&mut app, [Message::Tab(Tab::Search), begin]);
+        assert_eq!(
+            app.status,
+            Status::Working("indexing the repository".into())
+        );
+        let (of, asked) = (app.repository.clone().unwrap(), app.indexing.clone());
+        let ran = work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {});
+        let ran = ran.unwrap();
+        assert_eq!((ran.summary.added, ran.summary.rebuilt), (1, false));
+        let run = app.run;
+        send(&mut app, [Message::Indexed(run, Ok(ran.clone()))]);
+        assert_eq!(app.target(), Some(folder.as_path()));
+        assert_eq!(app.settings.targets.len(), 1);
+        assert_eq!(app.summary, Some(ran));
+    }
+}
+
 /// What the index at `file` was made with.
 fn made_with(file: &Path) -> Indexing {
     let (made, origin) = Indexing::of(file, None, None);
