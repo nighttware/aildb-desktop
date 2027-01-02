@@ -461,8 +461,13 @@ fn a_record_opens_a_file_as_the_index_it_was_found_in_says() {
     assert!(app.repository_of.is_none());
     assert_eq!(app.active_turn, Some(1));
     assert!(!app.opens());
+    // the message does nothing: with the file away, one that tried to
+    // open it would say that it is not there
+    let (local, aside) = (folder.join("read.md"), top.path().join("aside.md"));
+    std::fs::rename(&local, &aside).unwrap();
     send(&mut app, [Message::OpenFile]);
-    assert_eq!(app.status, Status::Idle, "nothing is opened");
+    assert_eq!(app.status, Status::Idle);
+    std::fs::rename(&aside, &local).unwrap();
     found(&mut app, "hammer wrench");
     assert!(app.opens());
 }
