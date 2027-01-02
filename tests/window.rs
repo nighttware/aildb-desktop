@@ -12,11 +12,14 @@
 //! fault of the memory once, in a run of two threads.
 #![cfg(feature = "fake-embedder")]
 
+mod common;
+
 use std::path::Path;
 
 use aildb_desktop::settings::{Settings, Tab};
 use aildb_desktop::work;
 use aildb_desktop::{App, Message, Status};
+use common::no_tree_above;
 use iced_test::core::Size;
 use iced_test::{Simulator, selector};
 
@@ -72,8 +75,9 @@ fn draw(app: &App, name: &str) {
 
 #[test]
 fn the_views_clicked_through() {
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("the_views_clicked_through") else {
+        return;
+    };
     let dir = top.path().join("project");
     put(&dir, "animals.txt", b"zebra giraffe elephant\nlion tiger\n");
     put(&dir, "src/tools.rs", b"fn hammer() {}\n\nfn wrench() {}\n");

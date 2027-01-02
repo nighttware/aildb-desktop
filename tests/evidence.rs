@@ -6,11 +6,14 @@
 //! them, and with the engine of the tests.
 #![cfg(feature = "fake-embedder")]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use aildb_desktop::settings::{Model, Settings, Tab};
 use aildb_desktop::work::{self, Building, Origin, Refresh};
 use aildb_desktop::{App, Message, Place, Status, TurnOutcome};
+use common::no_tree_above;
 
 fn put(dir: &Path, path: &str, bytes: &[u8]) {
     let at = dir.join(path);
@@ -71,7 +74,6 @@ fn open(app: &mut App, path: &Path) {
 
 /// The directory of a test, indexed with the engine of the tests.
 fn indexed(top: &Path) -> PathBuf {
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top) };
     let dir = top.join("project");
     put(&dir, "animals.txt", b"zebra giraffe elephant\n");
     put(&dir, "tools.txt", b"hammer wrench pliers\n");
@@ -277,7 +279,9 @@ fn a_least_score_and_what_is_below_it() {
 #[test]
 fn a_refresh_that_another_writer_leaves_no_room_for() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
+    let Some(top) = no_tree_above("a_refresh_that_another_writer_leaves_no_room_for") else {
+        return;
+    };
     let dir = indexed(top.path());
     let mut app = App::new(None);
     open(&mut app, &dir);
@@ -321,8 +325,9 @@ fn a_refresh_that_another_writer_leaves_no_room_for() {
 #[test]
 fn a_directory_without_an_index_is_offered_a_model() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("a_directory_without_an_index_is_offered_a_model") else {
+        return;
+    };
     let dir = top.path().join("new");
     put(&dir, "a.txt", b"one\n");
     let file = top.path().join("gui.json");
@@ -482,7 +487,9 @@ fn the_feed_keeps_its_place_through_another_tool() {
 #[test]
 fn options_that_are_wrong_and_the_turn_after_them() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
+    let Some(top) = no_tree_above("options_that_are_wrong_and_the_turn_after_them") else {
+        return;
+    };
     let dir = indexed(top.path());
     let mut app = App::new(None);
     open(&mut app, &dir);
@@ -527,8 +534,9 @@ fn options_that_are_wrong_and_the_turn_after_them() {
 #[test]
 fn the_model_that_is_offered_next_is_the_one_the_index_has() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("the_model_that_is_offered_next_is_the_one_the_index_has") else {
+        return;
+    };
     let dir = top.path().join("first");
     put(&dir, "a.txt", b"one\n");
     let file = top.path().join("gui.json");
@@ -596,7 +604,9 @@ fn the_model_that_is_offered_next_is_the_one_the_index_has() {
 #[test]
 fn a_device_is_chosen_while_a_search_has_the_model() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
+    let Some(top) = no_tree_above("a_device_is_chosen_while_a_search_has_the_model") else {
+        return;
+    };
     let dir = indexed(top.path());
     let mut app = App::new(Some(top.path().join("gui.json")));
     open(&mut app, &dir);
@@ -635,8 +645,9 @@ fn a_device_is_chosen_while_a_search_has_the_model() {
 #[test]
 fn a_prefix_of_two_lines_is_one_line_in_its_input() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("a_prefix_of_two_lines_is_one_line_in_its_input") else {
+        return;
+    };
     let dir = top.path().join("new");
     put(&dir, "a.txt", b"one\n");
     let file = top.path().join("gui.json");
@@ -691,7 +702,10 @@ const GONE: &str = "Vulkan9";
 #[test]
 fn a_device_that_the_engine_has_not_is_let_go_before_a_search() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
+    let Some(top) = no_tree_above("a_device_that_the_engine_has_not_is_let_go_before_a_search")
+    else {
+        return;
+    };
     let dir = indexed(top.path());
     // the settings of an installation for a card, kept by one for
     // the processor
@@ -805,7 +819,9 @@ fn a_device_that_the_engine_has_not_is_let_go_before_a_run() {
 #[test]
 fn a_device_stays_where_the_engine_lists_none() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
+    let Some(top) = no_tree_above("a_device_stays_where_the_engine_lists_none") else {
+        return;
+    };
     let dir = indexed(top.path());
     let file = top.path().join("gui.json");
     let settings = Settings {

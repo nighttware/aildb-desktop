@@ -4,6 +4,8 @@
 //! tests.
 #![cfg(feature = "fake-embedder")]
 
+mod common;
+
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
@@ -11,6 +13,7 @@ use aildb::store::Index;
 use aildb_desktop::settings::Tab;
 use aildb_desktop::work::{self, BROWSED, Ran};
 use aildb_desktop::{App, Message, Status};
+use common::no_tree_above;
 
 fn put(dir: &Path, path: &str, lines: usize) {
     let text: String = (0..lines)
@@ -68,8 +71,9 @@ fn alone() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn a_run_that_is_stopped_and_the_pages_of_its_records() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("a_run_that_is_stopped_and_the_pages_of_its_records") else {
+        return;
+    };
     let dir = top.path().join("project");
     // three files of 600 chunks each: a part of a run is one file
     for name in ["a.txt", "b.txt", "c.txt"] {
@@ -211,8 +215,10 @@ fn a_run_that_is_stopped_and_the_pages_of_its_records() {
 #[test]
 fn what_a_run_says_after_its_target_was_closed_is_not_shown() {
     let _alone = alone();
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("what_a_run_says_after_its_target_was_closed_is_not_shown")
+    else {
+        return;
+    };
     let (first, second) = (top.path().join("first"), top.path().join("second"));
     put(&first, "a.txt", 30);
     put(&second, "b.txt", 5);
