@@ -426,7 +426,9 @@ fails the popup says why and keeps what was written into it; `Escape`
 and `Cancel` put it away when none goes. The file is the source in use
 after the run. It opens on this view with the address, the commit and
 what it was made with, and **Index repository** refreshes it, as `Index
-again` of Search does, also where a directory that is open has the file
+again` of Search does. Browser that was opened meanwhile reads the index
+when the run ends, and where the run failed this view says why until
+another begins. The button is there also where a directory that is open has the file
 as its index: where it is of the last commit already nothing is fetched.
 A record of it has no `Open file` there either: the files it is of are
 in the repository, and one of the same path in the directory is another. An address may have a name and a password in it: neither is in

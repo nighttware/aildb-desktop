@@ -957,6 +957,54 @@ fn the_browser_reads_again_after_a_run_it_was_opened_in() {
     }
 }
 
+#[test]
+fn the_browser_reads_the_index_that_is_there_after_a_run_that_failed() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("books.aildb");
+    made_otherwise(&dir, &file);
+    std::fs::rename(&dir, top.path().join("moved")).unwrap();
+    for loaded in [true, false] {
+        let mut app = App::new(None);
+        send(&mut app, [Message::Open(file.clone())]);
+        if loaded {
+            browse(&mut app);
+            send(&mut app, [Message::SelectRecord(1)]);
+        }
+        send(&mut app, [Message::IndexAgain, Message::Tab(Tab::Browser)]);
+        let (of, asked) = (app.repository.clone().unwrap(), app.indexing.clone());
+        let done = work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {});
+        let why = Status::Failed(done.clone().unwrap_err());
+        let run = app.run;
+        send(&mut app, [Message::Indexed(run, done)]);
+        // it reads by itself, and the Index view still says what failed
+        assert!(app.busy(), "{:?}", app.status);
+        let opened = app.opened;
+        send(&mut app, [Message::Browsed(opened, work::browse(&file))]);
+        assert_eq!(app.browsed.records.len(), 2);
+        assert_eq!(app.record, Some(usize::from(loaded)));
+        assert!(matches!(app.shown_status(), Status::Done(_)));
+        send(&mut app, [Message::Tab(Tab::Index)]);
+        assert_eq!(app.shown_status(), &why);
+
+        // until another run begins, or another source is opened
+        send(&mut app, [Message::Tab(Tab::Browser), Message::RunIndex]);
+        let run = app.run;
+        send(&mut app, [Message::Indexed(run, Err("again".into()))]);
+        let opened = app.opened;
+        send(
+            &mut app,
+            [
+                Message::Browsed(opened, work::browse(&file)),
+                Message::Tab(Tab::Index),
+            ],
+        );
+        assert_eq!(app.shown_status(), &Status::Failed("again".into()));
+        send(&mut app, [Message::Remove(file.clone())]);
+        assert_eq!(app.shown_status(), &Status::Idle);
+    }
+}
+
 /// The files below `dir`, each with its bytes, but for those of an
 /// index.
 fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {

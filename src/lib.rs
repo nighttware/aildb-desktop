@@ -451,6 +451,9 @@ pub struct App {
     /// until a device is chosen.
     pub device_gone: Option<String>,
     pub progress: Option<Progress>,
+    /// How the last run of the Index view failed, which that view says
+    /// until another begins, whatever is done in another view since.
+    run_failed: Option<Status>,
     /// What ends the run of the index that is under way.
     pub stop: Option<work::Stop>,
     /// The number of the last run of the index that was started.
@@ -660,6 +663,7 @@ impl App {
             devices: Vec::new(),
             device_gone: None,
             progress: None,
+            run_failed: None,
             stop: None,
             run: 0,
             summary: None,
@@ -756,6 +760,7 @@ impl App {
         match &self.status {
             Status::Working(_) => &self.status,
             _ if self.status_of == self.settings.tab => &self.status,
+            _ if self.settings.tab == Tab::Index => self.run_failed.as_ref().unwrap_or(IDLE),
             _ => IDLE,
         }
     }
@@ -1040,6 +1045,7 @@ impl App {
     /// what it still says is not shown.
     fn close_run(&mut self) {
         self.run += 1;
+        self.run_failed = None;
         if let Some(stop) = self.stop.take() {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             self.status = Status::Idle;
@@ -1071,6 +1077,7 @@ impl App {
             None => format!("indexing {}", dir.display()),
         });
         self.progress = None;
+        self.run_failed = None;
         // what is said of the source in use stays until the popup's run
         // has written something
         if self.naming.is_none() {
@@ -1983,6 +1990,7 @@ impl App {
                 self.naming = Some(naming);
                 // what failed before is not of it
                 self.status = Status::Idle;
+                self.run_failed = None;
                 self.load_devices();
                 return iced::widget::operation::focus(REPOSITORY);
             }
@@ -2135,6 +2143,17 @@ impl App {
                             self.summary = None;
                         }
                         self.status = Status::Failed(e);
+                        // Browser reads the index that is there, as after
+                        // a run that ended well: it waited for the run,
+                        // or this one wrote a part before it failed. The
+                        // popup says itself why its run failed
+                        let there = self.target().is_some_and(|t| work::file_of(t).is_file());
+                        if self.naming.is_none() {
+                            self.run_failed = Some(self.status.clone());
+                            if there {
+                                return self.browser_again().unwrap_or_else(Task::none);
+                            }
+                        }
                     }
                 }
             }
