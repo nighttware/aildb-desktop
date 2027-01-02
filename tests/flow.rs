@@ -4,11 +4,14 @@
 //! the tests.
 #![cfg(feature = "fake-embedder")]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use aildb_desktop::settings::{Settings, Tab};
 use aildb_desktop::work::{self, Asked, Building};
 use aildb_desktop::{App, Message, Status, TurnOutcome};
+use common::no_tree_above;
 
 fn put(dir: &Path, path: &str, bytes: &[u8]) {
     let at = dir.join(path);
@@ -60,8 +63,9 @@ fn alone() -> std::sync::MutexGuard<'static, ()> {
 fn a_directory_indexed_searched_and_browsed() {
     let _alone = alone();
     // git is to find no work tree above the directory
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("a_directory_indexed_searched_and_browsed") else {
+        return;
+    };
     let dir = top.path().join("project");
     put(&dir, "animals.txt", b"zebra giraffe elephant\n");
     put(&dir, "src/tools.rs", b"hammer wrench pliers\n");

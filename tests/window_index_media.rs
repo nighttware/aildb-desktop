@@ -110,7 +110,7 @@ fn the_index_view_of_a_directory_of_recordings() {
     send(&mut app, [Message::Progress(number, during)]);
     assert!(
         sim(&app)
-            .find("1 / 2 files  \u{b7}  3 chunks  \u{b7}  1:02:05 heard")
+            .find("1 / 2 files  \u{b7}  3 chunks  \u{b7}  1 h 2 min 5 s of audio")
             .is_ok()
     );
     shot(&app, "index-hearing");

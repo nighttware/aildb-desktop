@@ -395,3 +395,32 @@ the executable of aildb, and holds here. It waits for review.
   process that watches the window. The installer of 0.3.1 was tried in
   that machine of Windows 10 by a person on 2026-12-30, and it works.
   Waits for review.
+- **What aildb 0.5.0 does is in the views that were there**
+  (2027-01-01). Its index is a file, which is a source as any other, so
+  that of a repository is asked for over the sources, by the first icon
+  there, in a popup over the view in use; the Index view is of the
+  source in use, and has its inputs and buttons as before. The popup
+  asks for what differs, the address, the file and the model, and stays
+  while the run goes, since its errors are of what is written in it. Its
+  file has a place where none is named, beside the models, so that the
+  address and a model are enough. The icon is a branch, and not the
+  logo of git, whose licence asks for its author to be named. Where that
+  file is an index already, the popup offers what it was made with and
+  not what a new one gets: an address with a password is named again for
+  each refresh, which would otherwise make the index anew with the files
+  it was told to leave out. A model has its projector and its prefixes
+  with it, and another begins with none. What is
+  done to a whole file, restore, compact
+  and compress, is in Browser, which has just checked it; that and the
+  report have 45 % of the height at the most, a number that was chosen
+  and not measured, and are scrolled in it. The address is
+  kept in no file of the window, since it may have a password. Rejected:
+  the form in the Index view, where it took the place of the inputs of
+  the source in use; a sixth tool for repositories; and compressing an
+  older index by itself, which would take it from an older aildb. Waits
+  for review.
+- **A file is asked as its index says** (2027-01-01). An index that
+  names its model is asked in words wherever it lies, and a question
+  that is as many numbers as its dimension is still a vector, which was
+  all that a file took before. Rejected: a switch between the two.
+  Waits for review.

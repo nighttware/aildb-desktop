@@ -110,10 +110,13 @@ fn every_crate_of_the_executables_is_named() {
 #[test]
 fn the_licences_of_aildb_and_of_what_is_chosen() {
     let own = licences::own();
-    assert_eq!(own.len(), 4);
+    assert_eq!(own.len(), 5);
     // the fonts of the two windows, with their text
     assert!(
-        own[3].texts[0]
+        own[3].of.contains("Zstandard") && own[3].texts[0].1.contains("For Zstandard software")
+    );
+    assert!(
+        own[4].texts[0]
             .1
             .contains("SIL OPEN FONT LICENSE Version 1.1")
     );

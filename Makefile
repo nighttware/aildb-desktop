@@ -46,7 +46,7 @@ test:
 shots:
 	@set -e; \
 	drawn=$$(mktemp -d); trap 'rm -rf "$$drawn"' EXIT; \
-	AILDB_GUI_SHOTS="$$drawn" $(CARGO) test $(TESTING) --test window --test window_preview --test window_media --test window_index_media --test window_image_search --test window_search --test window_failure; \
+	AILDB_GUI_SHOTS="$$drawn" $(CARGO) test $(TESTING) --test window --test window_preview --test window_media --test window_index_media --test window_image_search --test window_search --test window_failure --test window_repository; \
 	AILDB_GUI_SHOTS="$$drawn" $(CARGO) test -p aildb-installer --test window --test window_model_there --test window_model_checked; \
 	mkdir -p -- "$(DIR)"; \
 	cp -- "$$drawn"/*.png "$(DIR)/"

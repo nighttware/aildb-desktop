@@ -694,3 +694,19 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   checked against their sums before they were published. The `.msi`
   was tried by a person in the virtual machine of Windows 10 where
   that of 0.3.0 opened no window.
+- [x] The engine of aildb 0.5.0, at its tag `v0.5.0` (2027-01-01): the
+  previews read a file that the index has compressed, and `NOTICE` has
+  the licence of Zstandard (`src/work.rs`).
+- [x] The file of an index that names its model is searched in words
+  and by a picture, and the lines of MCP name its model (2027-01-01;
+  `docs/desktop.md`, `tests/repository.rs`).
+- [x] The index of a repository of git asked for in a popup, which an
+  icon over the sources opens, and refreshed in the Index view
+  (2027-01-01; `docs/desktop.md`, `tests/repository.rs`,
+  `tests/window_repository.rs`).
+- [x] The files of an index restored, and an index compacted and its
+  files compressed, in the Browser view (2027-01-01; `docs/desktop.md`,
+  `tests/repository.rs`, `tests/window_repository.rs`).
+- [x] How much of recordings a run heard is said with the unit of each
+  number, `3 h 0 min 38 s of audio` (2027-01-01; `tests/media.rs`,
+  `tests/window_index_media.rs`).

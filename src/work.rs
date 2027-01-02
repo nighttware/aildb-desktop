@@ -10,9 +10,10 @@ use aildb::embed;
 use aildb::error::Error;
 use aildb::format::Measure;
 use aildb::format::record::{RecordRef, ValueRef};
+pub use aildb::index::Progress;
 use aildb::index::extract::Modality;
 use aildb::index::source::{self, Place, Source};
-use aildb::index::{self, Progress, Texts};
+use aildb::index::{self, Texts};
 use aildb::search::filter::Filter;
 use aildb::search::{Query, at_least, search};
 use aildb::store::Index;
@@ -105,6 +106,19 @@ pub fn clock(ms: u64) -> String {
         seconds % 3600 / 60,
         seconds % 60
     )
+}
+
+/// How much of recordings and videos, with the unit of each number:
+/// `3 h 0 min 38 s`. The units before the first that is not zero are
+/// left out.
+pub fn lasting(ms: u64) -> String {
+    let seconds = ms / 1000;
+    let (h, min, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
+    match (h, min) {
+        (0, 0) => format!("{s} s"),
+        (0, _) => format!("{min} min {s} s"),
+        _ => format!("{h} h {min} min {s} s"),
+    }
 }
 
 /// The characters of a line from which it is taken for one that was
@@ -526,8 +540,9 @@ pub fn thumbs(file: &Path, wanted: &[Filed]) -> Vec<(Filed, Pixels)> {
         .iter()
         .filter(|(path, version)| files.version(path) == version)
         .filter_map(|filed| match index::original(&index, &filed.0) {
-            Ok(index::Original::Kept(bytes)) => {
-                pixels(bytes, THUMB).ok().map(|p| (filed.clone(), p))
+            Ok(index::Original::Kept(kept)) => {
+                let bytes = kept.bytes().ok()?;
+                pixels(&bytes, THUMB).ok().map(|p| (filed.clone(), p))
             }
             _ => None,
         })
@@ -745,8 +760,11 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
         {
             return frame(index, file, source, &row.version, *frame_ms, reading);
         }
+        // all of them, since the readers of a picture, a workbook and
+        // a document take them so: where the index has them compressed
+        // they are made in memory
         let bytes = match index::original(&index, &source.path)? {
-            index::Original::Kept(bytes) => bytes,
+            index::Original::Kept(kept) => kept.bytes()?,
             index::Original::NotKept(why) => {
                 return Ok(Some(Shown::Missing(format!(
                     "The index keeps no copy of this file: {why}."
@@ -754,12 +772,12 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
             }
         };
         Ok(Some(match &source.place {
-            Place::Picture { .. } => match pixels(bytes, SIDE) {
+            Place::Picture { .. } => match pixels(&bytes, SIDE) {
                 Ok(pixels) => Shown::Picture(pixels),
                 Err(e) => Shown::Missing(format!("The picture cannot be drawn: {e}.")),
             },
             Place::Cells { sheet, cells, rows } => {
-                let found = index::xlsx::sheets(bytes)
+                let found = index::xlsx::sheets(&bytes)
                     .and_then(|all| all.into_iter().find(|s| &s.name == sheet));
                 let Some(found) = found else {
                     return Ok(Some(Shown::Missing(format!(
@@ -793,7 +811,7 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
                 heading,
                 ..
             } => {
-                let found = index::docx::blocks(bytes).and_then(|blocks| {
+                let found = index::docx::blocks(&bytes).and_then(|blocks| {
                     blocks
                         .into_iter()
                         .filter_map(|b| match b {
@@ -974,6 +992,10 @@ pub struct Found {
     /// records of and that were not read whole: the path, the track
     /// and why, as the index that was searched says them.
     pub incomplete: Vec<(String, String, String)>,
+    /// Whether the index that was searched is of a repository, as the
+    /// root that the records are of says: their files are in a copy
+    /// that is gone, and not in a directory that has the index.
+    pub of_repository: bool,
 }
 
 /// How many pictures were left out for the lack of a projector, as
@@ -1206,6 +1228,10 @@ fn rows(index: &Index, vector: &[f32], asked: &Asked) -> Result<Found, Error> {
         below,
         least,
         incomplete,
+        of_repository: index
+            .root()
+            .sections
+            .contains_key(index::repository::REPOSITORY),
         measure: index.header().measure.name().to_string(),
         ..Found::default()
     })
@@ -1216,17 +1242,65 @@ pub fn indexed(dir: &Path) -> bool {
     index::index_path(dir).is_file()
 }
 
-/// Whether the index of `dir` was built with a model that embeds
-/// pictures (has a projector).
-pub fn directory_images(dir: &Path) -> bool {
-    let path = index::index_path(dir);
+/// How the index of a source is asked, and what it is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// Whether it is asked in words: it names the model that embedded
+    /// its files, as every index of a directory or of a repository
+    /// does. An index of `aildb build` names none, and is asked with
+    /// the numbers of a vector.
+    pub words: bool,
+    /// Whether that model embeds pictures too.
+    pub pictures: bool,
+    /// The repository it is of, if it is of one.
+    pub repository: Option<Commit>,
+    /// What `aildb mcp` is given for it (`served`).
+    pub served: Vec<String>,
+}
+
+/// A commit of a repository that an index is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Commit {
+    /// The address, with nothing that opens it, or the path.
+    pub url: String,
+    /// The commit, empty while no run has come to its end.
+    pub commit: String,
+}
+
+/// How the index of a source is asked; nothing of it but its path for
+/// a source that has none or whose index cannot be read, which a search
+/// says.
+pub fn taken(target: &Path) -> Taken {
+    let path = file_of(target);
+    let unread = || Taken {
+        served: served_with(target, None),
+        ..Taken::default()
+    };
     let Ok(index) = Index::open(&path) else {
-        return false;
+        return unread();
     };
-    let Some(raw) = index.root().sections.get(index::state::CONFIG) else {
-        return false;
+    let sections = &index.root().sections;
+    let Ok((config, _)) = index::state(sections, &path) else {
+        return unread();
     };
-    index::state::Config::decode(raw).is_ok_and(|c| c.images())
+    Taken {
+        served: served_with(target, Some(&config)),
+        words: true,
+        pictures: config.images(),
+        repository: index::repository::origin(sections)
+            .ok()
+            .flatten()
+            .map(|o| Commit {
+                url: o.url,
+                commit: o.commit,
+            }),
+    }
+}
+
+/// Whether the index of `target` was built with a model that embeds
+/// pictures (has a projector).
+pub fn directory_images(target: &Path) -> bool {
+    taken(target).pictures
 }
 
 /// Read a query picture once (up to `MAX_PICTURE` bytes) and decode
@@ -1254,10 +1328,40 @@ fn engine_on(device: Option<&str>) -> embed::Options {
     }
 }
 
-/// A search of an indexed directory for words or for a picture, with
-/// the engine on `device`, or on the one llama.cpp chooses. The index
-/// is refreshed first unless `asked.stale`; the model stays loaded in
-/// `engines`. A refresh that finds another program writing the index
+/// A search of a source as its index is asked: a directory, and the
+/// file of an index that names its model, for words or for a picture,
+/// and any other file for a vector. The numbers of a vector are taken
+/// for one by a file of either kind, where they are as many as its
+/// vectors have.
+pub fn search_target(
+    engines: &Engines,
+    target: &Path,
+    asked: &Asked,
+    device: Option<&str>,
+) -> Result<Found, String> {
+    let words = target.is_dir()
+        || (taken(target).words && (asked.image.is_some() || !is_vector(target, &asked.query)));
+    match words {
+        true => search_directory(engines, target, asked, device),
+        false => search_file(target, asked),
+    }
+}
+
+/// Whether a question is a vector of the index at `file`: numbers
+/// with commas between them, as many as its dimension.
+fn is_vector(file: &Path, query: &str) -> bool {
+    let numbers = query.split(',').map(|t| t.trim().parse::<f32>());
+    Index::open(file).is_ok_and(|i| {
+        let dimension = i.header().dimension as usize;
+        dimension > 1 && numbers.clone().count() == dimension && numbers.clone().all(|n| n.is_ok())
+    })
+}
+
+/// A search of an indexed directory, or of the file of such an index,
+/// for words or for a picture, with the engine on `device`, or on the
+/// one llama.cpp chooses. The index is refreshed first unless
+/// `asked.stale`, and the file of one never: it has no directory here
+/// to be read again. The model stays loaded in `engines`. A refresh that finds another program writing the index
 /// is left out, and what is found says so: it is of the index as that
 /// program published it last.
 pub fn search_directory(
@@ -1314,7 +1418,10 @@ pub fn search_directory_with(
         let mut wrote = false;
         let mut images_skipped = 0;
         let mut speech_skipped = 0;
-        let refresh = if asked.stale {
+        let refresh = if !dir.is_dir() {
+            texts.reload(dir, &options)?;
+            Refresh::Done
+        } else if asked.stale {
             texts.reload(dir, &options)?;
             Refresh::LeftOut
         } else {
@@ -1544,6 +1651,12 @@ impl Origin {
     /// What the Index view says of the model it offers, or nothing
     /// for a directory that has an index.
     pub fn line(&self) -> Option<String> {
+        self.line_of("directory")
+    }
+
+    /// The same of `what` is to be indexed, a directory or a
+    /// repository.
+    pub fn line_of(&self, what: &str) -> Option<String> {
         match self {
             Origin::Index => None,
             Origin::Installed {
@@ -1557,47 +1670,46 @@ impl Origin {
                 };
                 Some(match card {
                     _ if *pictures => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched with its projector because the model that embeds pictures as \
                          well as texts was chosen."
                     ),
                     Some(true) => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched because this installation computes on a graphics card."
                     ),
                     Some(false) => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched because this installation computes on the processor alone."
                     ),
                     None => format!(
-                        "This directory has no index yet. The model is {name}, the file that was \
+                        "This {what} has no index yet. The model is {name}, the file that was \
                          named to the installer."
                     ),
                 })
             }
-            Origin::Last => Some(
-                "This directory has no index yet. The model and the prefixes are those of the \
+            Origin::Last => Some(format!(
+                "This {what} has no index yet. The model and the prefixes are those of the \
                  directory that was indexed last."
-                    .to_string(),
-            ),
-            Origin::Nothing => Some(
-                "This directory has no index yet. Name a model file of GGUF, and the prefixes \
+            )),
+            Origin::Nothing => Some(format!(
+                "This {what} has no index yet. Name a model file of GGUF, and the prefixes \
                  its authors ask for, to make one."
-                    .to_string(),
-            ),
+            )),
         }
     }
 }
 
 impl Indexing {
-    /// The inputs of a directory, and where its model is from: what
+    /// The inputs of a directory, or of the file of an index that is of
+    /// a repository, and where its model is from: what
     /// its index has, or what a new index gets, which is the model
     /// that the installer wrote into the settings if its file is
     /// there, and otherwise the one of the directory that was indexed
     /// last, if its file is. Either comes with its projector, where
     /// it has one whose file is there.
     pub fn of(dir: &Path, installed: Option<&Model>, last: Option<&Model>) -> (Indexing, Origin) {
-        let path = index::index_path(dir);
+        let path = file_of(dir);
         let config = Index::open(&path)
             .ok()
             .and_then(|i| index::state(&i.root().sections, &path).ok())
@@ -1776,6 +1888,85 @@ pub fn day(seconds: u64) -> String {
     )
 }
 
+/// What the window asks of `aildb index -r`: a repository of git that
+/// is not on the disk, or is, and the file of its index.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Repository {
+    /// An address that git takes, or a path. It may have a name and a
+    /// password in it, and is written to no file and said in no line.
+    pub from: String,
+    /// The file as it was named, whatever its name begins or ends with:
+    /// one that is taken without it may be that of another index.
+    pub out: PathBuf,
+}
+
+impl Repository {
+    /// What git is given: a path of the disk as it is, and an address
+    /// without the blanks that were pasted with it.
+    fn address(&self) -> &str {
+        match Path::new(&self.from).is_dir() {
+            true => &self.from,
+            false => self.from.trim(),
+        }
+    }
+
+    /// Whether a file was named for the index: blanks alone are none.
+    pub fn has_out(&self) -> bool {
+        !self.out.to_string_lossy().trim().is_empty()
+    }
+
+    /// The name that the file of the index is offered: that of the
+    /// repository, as `aildb index -r` names it, or `repository` where
+    /// the address says none. Who opens an address is before its host,
+    /// so the name of one is taken from its path alone, and a name with
+    /// an `@` in it from nothing but a path of the disk: an address may
+    /// have been written without its scheme, or with a password that is
+    /// not escaped.
+    pub fn file_name(&self) -> String {
+        let from = self.address();
+        let path = match from.split_once("://") {
+            Some((_, rest)) => {
+                let rest = rest.split(['?', '#']).next().unwrap_or_default();
+                rest.split_once('/').map_or("", |(_, path)| path)
+            }
+            None => from,
+        };
+        let path = path.trim_end_matches(['/', '\\']);
+        let path = path
+            .strip_suffix("/.git")
+            .or_else(|| path.strip_suffix(r"\.git"))
+            .unwrap_or(path);
+        let name = path.rsplit(['/', '\\', ':']).next().unwrap_or_default();
+        let name = name.strip_suffix(".git").unwrap_or(name);
+        let opens = name.contains('@') && !Path::new(from).exists();
+        match name {
+            "" | "." | ".." => "repository.aildb".to_string(),
+            _ if opens => "repository.aildb".to_string(),
+            name => format!("{name}.aildb"),
+        }
+    }
+}
+
+/// The directory that the index of a repository is written to where no
+/// file is named: `repositories`, beside the `models` of the installer
+/// in the directory it installs to by itself. Nothing where the system
+/// names none.
+pub fn repositories() -> Option<PathBuf> {
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let base = if cfg!(windows) {
+        var("LOCALAPPDATA").map(|d| d.join("Programs"))
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
+    };
+    base.map(|b| b.join("aildb").join("repositories"))
+}
+
 /// What a run of the index did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ran {
@@ -1783,6 +1974,12 @@ pub struct Ran {
     pub summary: index::Summary,
     /// When the run ended, in seconds since 1970.
     pub ended: u64,
+    /// For a run on a repository, its commit and the file of the
+    /// index.
+    pub repository: Option<(Commit, PathBuf)>,
+    /// Whether a run on a repository that was stopped wrote nothing:
+    /// the file is what it was before, or is not there.
+    pub nothing: bool,
 }
 
 impl Ran {
@@ -1797,7 +1994,13 @@ impl Ran {
             true => format!(
                 "The run was stopped on {when}: the index is what it had published by then."
             ),
-            false => format!("The index is as the directory was on {when}."),
+            false => match &self.repository {
+                Some((of, _)) => format!(
+                    "The index is of the commit {} of {}, which was the last on {when}.",
+                    of.commit, of.url
+                ),
+                None => format!("The index is as the directory was on {when}."),
+            },
         }];
         said.push(format!(
             "It has {} of {}, in {}.",
@@ -1844,7 +2047,7 @@ impl Ran {
         if s.transcribed_ms > 0 {
             said.push(format!(
                 "The model of speech heard {} of recordings and videos.",
-                clock(s.transcribed_ms)
+                lasting(s.transcribed_ms)
             ));
         }
         if s.speech_skipped > 0 {
@@ -1921,13 +2124,132 @@ pub fn index(
         let mut options = asked.options(device)?;
         options.stop = Some(stop.clone());
         let summary = index::run(dir, &options, progress)?;
-        let ended = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        Ok(Ran { summary, ended })
+        Ok(Ran {
+            summary,
+            ended: now(),
+            nothing: false,
+            repository: None,
+        })
     };
     run().map_err(said)
+}
+
+/// The seconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// The index of a repository made or refreshed, as `aildb index -r`
+/// does it: git fetches its last commit to a copy that is removed when
+/// the run ends, and nothing where the index is of that commit
+/// already. `stop` is looked at once the copy is there.
+pub fn index_repository(
+    of: &Repository,
+    asked: &Indexing,
+    device: Option<&str>,
+    stop: &Stop,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Ran, String> {
+    let mut run = || -> Result<Ran, Error> {
+        let (from, out) = (of.address(), &of.out);
+        if from.trim().is_empty() || !of.has_out() {
+            return Err(Error::Usage(
+                "an index of a repository needs its address and the file to write".into(),
+            ));
+        }
+        // the file is a source of the window after this, wherever the
+        // window is started the next time
+        let out = std::path::absolute(out)
+            .map_err(|e| Error::io(format!("cannot tell where {} is", out.display()), e))?;
+        let mut options = asked.options(device)?;
+        options.stop = Some(stop.clone());
+        // the directory of the window is made, and no other
+        if let Some(dir) = repositories().filter(|d| out.parent() == Some(d)) {
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| Error::io(format!("cannot make {}", dir.display()), e))?;
+        }
+        // a run that was stopped does not say whether it published
+        let had = aildb::store::Found::open(&out).ok().map(|(had, _)| had);
+        let done = index::repository::run_repository(from, Some(&out), &options, progress)?;
+        let as_it_was = match had {
+            Some(had) => had.is_at(&out),
+            None => !out.exists(),
+        };
+        Ok(Ran {
+            nothing: done.summary.stopped && as_it_was,
+            summary: done.summary,
+            ended: now(),
+            repository: Some((
+                Commit {
+                    url: done.origin.url,
+                    commit: done.origin.commit,
+                },
+                done.file,
+            )),
+        })
+    };
+    run().map_err(said)
+}
+
+/// What was done to the file of an index, as the Browser view says it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tended {
+    pub said: String,
+    /// The files that a restore found no bytes of, each as a line: its
+    /// path and why.
+    pub missing: Vec<String>,
+}
+
+/// Every file whose bytes the index at `file` keeps, written to the
+/// directory `to`, which is new or empty, as `aildb restore` does it.
+pub fn restore(file: &Path, to: &Path) -> Result<Tended, String> {
+    let run = || -> Result<Tended, Error> {
+        let done = index::restore::restore(&Index::open(file)?, to)?;
+        let mut said = format!(
+            "{}, {}, {} written to {}.",
+            counted(done.files, "file"),
+            size(done.bytes),
+            if done.files == 1 { "was" } else { "were" },
+            to.display()
+        );
+        if !done.missing.is_empty() {
+            said.push_str(&format!(
+                " The index has no bytes of {}:",
+                counted(done.missing.len() as u64, "other file")
+            ));
+        }
+        Ok(Tended {
+            said,
+            missing: done
+                .missing
+                .iter()
+                .map(|(path, why)| format!("{path}: {why}"))
+                .collect(),
+        })
+    };
+    run().map_err(said)
+}
+
+/// The index at `file` written again without what was taken out of it,
+/// as `aildb compact` does it, and with `compress` in the version of
+/// the format whose files are compressed, as `aildb compact --compress`.
+pub fn compact(file: &Path, compress: bool) -> Result<Tended, String> {
+    let done = match compress {
+        true => aildb::store::compress(file),
+        false => aildb::store::compact(file),
+    }
+    .map_err(said)?;
+    Ok(Tended {
+        said: format!(
+            "The index was written again: it had {} and has {}.",
+            size(done.bytes_before),
+            size(done.bytes_after)
+        ),
+        missing: Vec::new(),
+    })
 }
 
 /// Why the engine of this executable does not compute on a device
@@ -2026,6 +2348,11 @@ pub struct Browsed {
     /// How many records are before those, and how many there are.
     pub first: usize,
     pub total: usize,
+    /// How many files the index keeps the bytes of.
+    pub kept: usize,
+    /// Whether the index is of the first version of the format, which
+    /// has them as they are and not compressed.
+    pub plain: bool,
 }
 
 /// The records of a page of the browser.
@@ -2082,6 +2409,8 @@ pub fn page(path: &Path, first: usize, check: bool) -> Result<Browsed, String> {
             records,
             first,
             total,
+            kept: index.attachments().len(),
+            plain: index.header().version == 1,
         })
     };
     run().map_err(said)
@@ -2100,6 +2429,16 @@ fn checked(index: &Index, path: &Path) -> Result<Vec<(String, String)>, Error> {
         true => "none".to_string(),
         false => format!("{prefix:?}"),
     };
+    if let Some(of) = index::repository::origin(&index.root().sections)? {
+        report.push(("Repository", of.url));
+        report.push((
+            "Commit",
+            match of.commit.is_empty() {
+                true => "none whole: a run was stopped".to_string(),
+                false => of.commit,
+            },
+        ));
+    }
     if let Some(c) = &config {
         report.push(("Model", c.model.clone()));
         report.push(("Before a document", quoted(&c.document_prefix)));
@@ -2143,6 +2482,33 @@ fn checked(index: &Index, path: &Path) -> Result<Vec<(String, String)>, Error> {
     report.push((
         "Parts with 8-bit vectors",
         format!("{} of {}", r.integers, r.segments),
+    ));
+    if config.is_some() {
+        report.push((
+            "Files kept",
+            match (r.attachments, r.stored == r.attached) {
+                (0, _) => "none".to_string(),
+                (n, true) => format!("{n}, {}", size(r.attached)),
+                (n, false) => format!(
+                    "{n}, {} in {} of the index",
+                    size(r.attached),
+                    size(r.stored)
+                ),
+            },
+        ));
+    }
+    if r.detached > 0 {
+        report.push((
+            "Files no longer named",
+            format!("{} (a compaction takes them away)", size(r.detached)),
+        ));
+    }
+    report.push((
+        "Version of the format",
+        match r.version {
+            1 => "1".to_string(),
+            v => format!("{v} (read by aildb 0.5.0 and later)"),
+        },
     ));
     report.push(("Times it was published", r.sequence.to_string()));
     report.push(("Size", format!("{} ({} bytes)", size(r.bytes), r.bytes)));
@@ -2322,29 +2688,66 @@ pub fn shell_argument(text: &str, windows: bool) -> String {
     }
 }
 
+/// What `aildb mcp` is given for a target: the directory, or the file
+/// of an index, with the model, the projector and the prefix of a
+/// question that the index names, if it names a model: a client then
+/// asks in words, and otherwise with a vector.
+pub fn served(target: &Path) -> Vec<String> {
+    taken(target).served
+}
+
+fn served_with(target: &Path, config: Option<&index::state::Config>) -> Vec<String> {
+    let path = target.display().to_string();
+    if target.is_dir() {
+        return vec!["mcp".into(), "-d".into(), path];
+    }
+    let mut args: Vec<String> = vec!["mcp".into(), "-s".into(), path];
+    if let Some(c) = config {
+        args.extend(["-m".to_string(), c.model.clone()]);
+        if !c.projector.is_empty() {
+            args.extend(["--projector".to_string(), c.projector.clone()]);
+        }
+        if !c.query_prefix.is_empty() {
+            // one argument: a prefix that begins with a hyphen is read
+            // as an option where it stands alone
+            args.push(format!("--query-prefix={}", c.query_prefix));
+        }
+    }
+    args
+}
+
 /// How the MCP server of a target is added to a client: a title and
 /// the text to copy, for each client.
 pub fn export(target: &Path, executable: &Path) -> Vec<(&'static str, String)> {
+    export_of(&served(target), executable)
+}
+
+/// The same for what `served` gave, which reads no file.
+pub fn export_of(args: &[String], executable: &Path) -> Vec<(&'static str, String)> {
     let exe = executable.display().to_string();
-    let path = target.display().to_string();
-    let flag = if target.is_dir() { "-d" } else { "-s" };
     let quoted = |s: &str| serde_json::Value::from(s).to_string();
     vec![
         (
             // a line for a shell, which is not read as JSON is
             "Claude Code",
             format!(
-                "claude mcp add aildb -- {} mcp {flag} {}",
+                "claude mcp add aildb -- {} {}",
                 shell_argument(&exe, cfg!(windows)),
-                shell_argument(&path, cfg!(windows))
+                args.iter()
+                    .map(|a| shell_argument(a, cfg!(windows)))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
         ),
         (
             "Codex (~/.codex/config.toml)",
             format!(
-                "[mcp_servers.aildb]\ncommand = {}\nargs = [\"mcp\", \"{flag}\", {}]",
+                "[mcp_servers.aildb]\ncommand = {}\nargs = [{}]",
                 quoted(&exe),
-                quoted(&path)
+                args.iter()
+                    .map(|a| quoted(a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
         ),
         (
@@ -2353,7 +2756,7 @@ pub fn export(target: &Path, executable: &Path) -> Vec<(&'static str, String)> {
                 "{:#}",
                 serde_json::json!({
                     "mcpServers": {
-                        "aildb": {"command": exe, "args": ["mcp", flag, path]}
+                        "aildb": {"command": exe, "args": args}
                     }
                 })
             ),

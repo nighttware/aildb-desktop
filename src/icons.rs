@@ -23,6 +23,8 @@ pub enum Icon {
     /// What goes into an index.
     Index,
     List,
+    /// A branch of a repository of git.
+    Branch,
     Hammer,
     Plug,
     Sun,
@@ -236,6 +238,18 @@ impl<Message> canvas::Program<Message> for Glyph {
                     b.quadratic_curve_to(pt(12.0, 21.0), pt(19.5, 17.5));
                 });
                 frame.stroke(&bot, stroke);
+            }
+            Icon::Branch => {
+                // two commits of a line, and one that leaves it
+                line(&mut frame, 6.5, 7.5, 6.5, 16.5);
+                let way = Path::new(|b| {
+                    b.move_to(pt(17.5, 9.5));
+                    b.quadratic_curve_to(pt(17.5, 14.0), pt(6.5, 14.5));
+                });
+                frame.stroke(&way, stroke);
+                for (x, y) in [(6.5, 5.0), (6.5, 19.0), (17.5, 7.0)] {
+                    frame.stroke(&Path::circle(pt(x, y), 2.5 * scale), stroke);
+                }
             }
             Icon::FilePlus => {
                 poly(

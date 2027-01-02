@@ -221,6 +221,14 @@ pub fn composer(theme: &Theme) -> container::Style {
     }
 }
 
+/// What is over the window under a popup.
+pub fn shade(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.55))),
+        ..Default::default()
+    }
+}
+
 pub fn card(theme: &Theme) -> container::Style {
     let t = tokens_of(theme);
     container::Style {

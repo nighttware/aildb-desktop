@@ -69,8 +69,8 @@ dependencies = [
 
 [[package]]
 name = "aildb"
-version = "0.4.1"
-source = "git+https://github.com/nighttware/aildb?tag=v0.4.1#2b05e9751deef4076f2121c7d6d4b20fbac5271d"
+version = "0.5.0"
+source = "git+https://github.com/nighttware/aildb?tag=v0.5.0#9fad54ed8fe80a7bf80753d75d795d0bf905d2dd"
 dependencies = [
  "calamine",
  "cc",
@@ -80,6 +80,7 @@ dependencies = [
  "llama-cpp-2",
  "llama-cpp-sys-2",
  "memmap2",
+ "multiversion",
  "openh264",
  "pdf-extract",
  "quick-xml 0.42.0",
@@ -90,11 +91,12 @@ dependencies = [
  "sk-vpx-sys",
  "symphonia",
  "zip",
+ "zstd",
 ]
 
 [[package]]
 name = "aildb-desktop"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "aildb",
  "embed-resource",
@@ -111,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "aildb-installer"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "aildb",
  "aildb-desktop",
@@ -128,7 +130,7 @@ dependencies = [
  "tar",
  "tempfile",
  "ureq",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
  "winreg",
 ]
 
@@ -2311,6 +2313,27 @@ dependencies = [
  "bitflags 1.3.2",
  "byteorder",
  "log",
+]
+
+[[package]]
+name = "multiversion"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18f07d0ab403c0c662001890da44da2500990d86e15788489cf9a94895f19e4e"
+dependencies = [
+ "multiversion-macros",
+]
+
+[[package]]
+name = "multiversion-macros"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e521b4032cf166c0d10a5d8598abd9858696612b9e2a4576ef97c7af4626bd6"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "rustversion",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -5194,6 +5217,34 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zstd"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d25f36787002b70aac879a442581115c6e081666bcb8c3ed9e84ce39d7808e7f"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "8.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.1+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
+dependencies = [
+ "cc",
+ "pkg-config",
 ]
 
 [[package]]

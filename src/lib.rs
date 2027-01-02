@@ -26,7 +26,10 @@ use iced::widget::scrollable::AbsoluteOffset;
 use aildb::error::{Error, Result};
 use aildb::index::Progress;
 use settings::{Settings, Tab};
-use work::{Asked, Browsed, Building, Engines, Found, Indexing, Kind, Origin, Ran, Row, Shown};
+use work::{
+    Asked, Browsed, Building, Commit, Engines, Found, Indexing, Kind, Origin, Ran, Repository, Row,
+    Shown, Taken, Tended,
+};
 
 /// The version of this program, the revision of its sources, and the
 /// revision of the engine that is built into it, as `build.rs` read
@@ -228,6 +231,20 @@ pub enum Message {
     Integers(bool),
     Device(work::Device),
     RunIndex,
+    /// The popup that asks for the index of a repository, opened and
+    /// put away.
+    OpenRepository,
+    CloseRepository,
+    RepositoryFrom(String),
+    RepositoryOut(String),
+    PickRepositoryOut,
+    PickedRepositoryOut(Option<PathBuf>),
+    RepositoryModel(String),
+    PickRepositoryModel,
+    PickedRepositoryModel(Option<PathBuf>),
+    RepositoryDocument(String),
+    RepositoryQuery(String),
+    RunRepository,
     /// The Index view opened and a run of it begun, from Search.
     IndexAgain,
     StopIndex,
@@ -243,6 +260,20 @@ pub enum Message {
     /// started for, by its number, and what it found.
     Browsed(u64, std::result::Result<Browsed, String>),
     SelectRecord(usize),
+    /// Every file that the index keeps written to a directory, which
+    /// is asked for first.
+    PickRestore,
+    PickedRestore(Option<PathBuf>),
+    /// The index written again without what was taken out of it, and
+    /// with `true` in the version whose files are compressed.
+    Compact(bool),
+    /// Whether to compress is asked before it is done: no older aildb
+    /// reads the index then.
+    AskCompress(bool),
+    /// A restore or a compaction ended: the target it was started for,
+    /// by its number, whether it wrote the index again, and what it
+    /// did.
+    Tended(u64, bool, std::result::Result<Tended, String>),
     /// What the preview of a record shows beside its text, read from
     /// the index: the record it was read for, and what was read.
     Previewed(Previewing, Shown),
@@ -279,6 +310,96 @@ pub enum Message {
     Built(std::result::Result<(PathBuf, String), String>),
     // the MCP server
     Copy(usize),
+}
+
+/// What the popup says of a run that was stopped before it published.
+const STOPPED: &str = "The run was stopped before it wrote anything.";
+
+/// The input of the popup that is written into first.
+const REPOSITORY: &str = "repository-from";
+
+/// The index of a repository that is asked for in the popup.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Naming {
+    pub of: Repository,
+    /// What it is made with: what is offered, or the model that was
+    /// named with the prefixes that were written for it.
+    pub asked: Indexing,
+    /// Where the model that is offered comes from.
+    pub origin: Origin,
+    /// What is offered: what the file of the index was made with, where
+    /// it is there, and otherwise what a new one gets. The projector
+    /// and the prefixes are of its model and of no other.
+    pub offered: Indexing,
+    /// The file that `offered` was read for, as it is named.
+    offered_for: Option<PathBuf>,
+    /// The model that was named, if it is not the one that is offered.
+    model: Option<String>,
+    /// The prefixes that were written for another model than the one
+    /// that is offered.
+    prefixes: (String, String),
+    /// Whether the file of the index was named by who uses the window,
+    /// and does not follow the address.
+    pub out_named: bool,
+}
+
+impl Naming {
+    /// The file of the index, in the directory of those of repositories
+    /// and with the name of this one, until another is named.
+    fn offer_file(&mut self) {
+        if self.out_named {
+            return;
+        }
+        self.of.out = match (self.of.from.trim(), work::repositories()) {
+            ("", _) | (_, None) => PathBuf::new(),
+            (_, Some(dir)) => dir.join(self.of.file_name()),
+        };
+    }
+
+    /// Whether the model is another than the one that is offered, whose
+    /// prefixes are known.
+    pub fn other_model(&self) -> bool {
+        self.offered.model.is_empty() || self.asked.model.trim() != self.offered.model
+    }
+
+    /// What the index is made with, as the file and the model are named
+    /// now. An index that is there keeps what it has, but for what was
+    /// written over it here: that it is asked for again, as it is with
+    /// a password that is not kept, changes nothing of it. The model
+    /// that is offered comes with its projector and its prefixes, and
+    /// another has no projector and the prefixes written for it.
+    fn fit(&mut self, settings: &Settings) {
+        if self.offered_for.as_ref() != Some(&self.of.out) {
+            let file = Some(self.of.out.as_path()).filter(|f| f.is_file());
+            (self.offered, self.origin) = Indexing::of(
+                file.unwrap_or(Path::new("")),
+                settings.model.as_ref(),
+                settings.last.as_ref(),
+            );
+            self.offered_for = Some(self.of.out.clone());
+        }
+        self.asked = self.offered.clone();
+        // one that is named back is the one that is offered
+        self.model
+            .take_if(|m| !self.offered.model.is_empty() && m.trim() == self.offered.model);
+        if let Some(model) = &self.model {
+            self.asked.model = model.clone();
+            self.asked.projector.clear();
+        }
+        // also before any model is named, where none is offered: their
+        // inputs are there
+        if self.other_model() {
+            (self.asked.document_prefix, self.asked.query_prefix) = self.prefixes.clone();
+        }
+    }
+
+    /// What is asked of a run that begins now: an input that was
+    /// emptied has what is offered, and the file is looked at again.
+    fn settle(&mut self) {
+        self.offer_file();
+        self.model.take_if(|m| m.trim().is_empty());
+        self.offered_for = None;
+    }
 }
 
 pub struct App {
@@ -330,6 +451,9 @@ pub struct App {
     /// until a device is chosen.
     pub device_gone: Option<String>,
     pub progress: Option<Progress>,
+    /// How the last run of the Index view failed, which that view says
+    /// until another begins, whatever is done in another view since.
+    run_failed: Option<Status>,
     /// What ends the run of the index that is under way.
     pub stop: Option<work::Stop>,
     /// The number of the last run of the index that was started.
@@ -343,7 +467,14 @@ pub struct App {
     pub opened: u64,
     /// Whether a check or a page of this target is being read.
     browsing: bool,
+    /// Whether the index of this target is being restored, compacted or
+    /// compressed.
+    tending: bool,
     pub record: Option<usize>,
+    /// What the last restore or compaction of this target did.
+    pub tended: Option<Tended>,
+    /// Whether the Browser view asks if the index is to be compressed.
+    pub ask_compress: bool,
     /// The page and the record that the browser had when it was
     /// emptied for an index that may be another, by how many records
     /// are before the page and by the name of the record: it reads
@@ -369,9 +500,24 @@ pub struct App {
     thumbs: std::collections::HashMap<work::Filed, iced::widget::image::Handle>,
     thumbs_asked: std::collections::HashSet<work::Filed>,
     thumbs_of: u64,
-    /// Whether the active directory's index has a model that embeds
+    /// Whether the active source's index has a model that embeds
     /// pictures (has a projector).
     pub directory_images: bool,
+    /// Whether the source in use is asked in words: a directory, or
+    /// the file of an index that names its model.
+    pub in_words: bool,
+    /// What `aildb mcp` is given for the source in use, as its index was
+    /// when the window read it last: the lines that the MCP view shows
+    /// are those it copies, and to draw them reads no file.
+    served: Vec<String>,
+    /// The repository that the index of the source in use is of.
+    pub repository_of: Option<Commit>,
+    /// What a run of the Index view reads, where the index of the source
+    /// in use is of a repository.
+    pub repository: Option<Repository>,
+    /// The index of a repository that is asked for in the popup, while
+    /// it is open.
+    pub naming: Option<Naming>,
     /// Small thumbnails decoded for query pictures attached to the
     /// composer or shown in turns, keyed by attachment id and pruned
     /// with `thumbs`.
@@ -487,19 +633,11 @@ impl App {
         // Always launch directly into the text interaction screen.
         settings.tab = Tab::Search;
         let (indexing, origin) = Indexing::of(
-            settings
-                .selected
-                .as_deref()
-                .filter(|p| p.is_dir())
-                .unwrap_or(Path::new("")),
+            settings.selected.as_deref().unwrap_or(Path::new("")),
             settings.model.as_ref(),
             settings.last.as_ref(),
         );
-        let directory_images = settings
-            .selected
-            .as_deref()
-            .is_some_and(|p| p.is_dir() && work::directory_images(p));
-        App {
+        let mut app = App {
             settings,
             settings_path,
             engines: Engines::default(),
@@ -525,13 +663,17 @@ impl App {
             devices: Vec::new(),
             device_gone: None,
             progress: None,
+            run_failed: None,
             stop: None,
             run: 0,
             summary: None,
             browsed: Browsed::default(),
             opened: 0,
             browsing: false,
+            tending: false,
             record: None,
+            tended: None,
+            ask_compress: false,
             back: None,
             previewing: None,
             shown: None,
@@ -541,7 +683,12 @@ impl App {
             thumbs: Default::default(),
             thumbs_asked: Default::default(),
             thumbs_of: 0,
-            directory_images,
+            directory_images: false,
+            in_words: false,
+            served: Vec::new(),
+            repository_of: None,
+            repository: None,
+            naming: None,
             query_thumbs: HashMap::new(),
             query_image_seq: 0,
             loading_query_image: None,
@@ -556,7 +703,54 @@ impl App {
             copied: None,
             status: Status::Idle,
             status_of: Tab::Search,
+        };
+        app.read_taken();
+        app
+    }
+
+    /// How the source in use is asked, read from its index.
+    fn read_taken(&mut self) {
+        let target = self.target().map(Path::to_path_buf);
+        let Taken {
+            words,
+            pictures,
+            repository,
+            served,
+        } = target.as_deref().map(work::taken).unwrap_or_default();
+        let directory = target.as_deref().is_some_and(Path::is_dir);
+        self.serve(served);
+        self.directory_images = pictures;
+        self.in_words = directory || words;
+        // also where it lies in a directory as its own, which is open:
+        // no run on a directory writes the index of a repository
+        self.repository = match (&repository, &target) {
+            (Some(of), Some(target)) => Some(Repository {
+                from: of.url.clone(),
+                out: work::file_of(target),
+            }),
+            _ => None,
+        };
+        self.repository_of = repository;
+    }
+
+    /// The lines of the MCP view made of `served`. One that was copied is
+    /// not said to be, once it is another.
+    fn serve(&mut self, served: Vec<String>) {
+        if self.served != served {
+            self.served = served;
+            self.copied = None;
         }
+    }
+
+    /// Whether the file of the record in the preview can be opened: it
+    /// is in the directory that was searched. The index of a repository
+    /// is of a copy that is gone, wherever it lies, and a file of the
+    /// same path beside it is another. That is asked of the search the
+    /// record is of: the directory may have another index since.
+    pub fn opens(&self) -> bool {
+        self.selected_row().is_some_and(|row| row.path().is_some())
+            && self.selected_found().is_some_and(|f| !f.of_repository)
+            && self.target().is_some_and(Path::is_dir)
     }
 
     /// The status as the view in use shows it: what is under way, and
@@ -565,7 +759,8 @@ impl App {
         const IDLE: &Status = &Status::Idle;
         match &self.status {
             Status::Working(_) => &self.status,
-            _ if self.status_of == self.settings.tab => &self.status,
+            s if self.status_of == self.settings.tab && *s != Status::Idle => s,
+            _ if self.settings.tab == Tab::Index => self.run_failed.as_ref().unwrap_or(IDLE),
             _ => IDLE,
         }
     }
@@ -817,18 +1012,21 @@ impl App {
     }
 
     /// The browser emptied for another target. What is still being
-    /// read was of the one before: it is not shown, and the window
-    /// does not wait for it.
+    /// read or done to its file was of the one before: it is not shown,
+    /// and the window does not wait for it.
     fn close_browser(&mut self) {
         self.opened += 1;
         self.index_seen += 1;
-        if self.browsing {
+        if self.browsing || self.tending {
             self.browsing = false;
+            self.tending = false;
             self.status = Status::Idle;
         }
         self.browsed = Browsed::default();
         self.record = None;
         self.back = None;
+        self.tended = None;
+        self.ask_compress = false;
     }
 
     /// What the last run of the Index view said, let go when a
@@ -847,6 +1045,7 @@ impl App {
     /// what it still says is not shown.
     fn close_run(&mut self) {
         self.run += 1;
+        self.run_failed = None;
         if let Some(stop) = self.stop.take() {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             self.status = Status::Idle;
@@ -855,10 +1054,65 @@ impl App {
         self.progress = None;
     }
 
+    /// What is written into the popup, unless its run is under way.
+    fn name(&mut self, write: impl FnOnce(&mut Naming)) {
+        if !self.busy()
+            && let Some(n) = &mut self.naming
+        {
+            write(n);
+            n.fit(&self.settings);
+        }
+    }
+
+    /// A run of the index of the directory `dir`, or of the repository
+    /// `of`.
+    fn start(&mut self, dir: PathBuf, of: Option<Repository>, asked: Indexing) -> Task<Message> {
+        if self.busy() {
+            return Task::none();
+        }
+        self.fit_device();
+        // the address may have a password in it
+        self.status = Status::Working(match &of {
+            Some(_) => "indexing the repository".to_string(),
+            None => format!("indexing {}", dir.display()),
+        });
+        self.progress = None;
+        self.run_failed = None;
+        // what is said of the source in use stays until the popup's run
+        // has written something
+        if self.naming.is_none() {
+            self.summary = None;
+        }
+        let device = self.settings.device.clone();
+        let stop = work::Stop::default();
+        self.stop = Some(stop.clone());
+        self.run += 1;
+        let run = self.run;
+        // the messages of the run as they come: how far it is,
+        // and at last what it did
+        let run = async move {
+            let (tx, rx) = iced::futures::channel::mpsc::unbounded();
+            std::thread::spawn(move || {
+                let during = tx.clone();
+                let mut far = |p| {
+                    let _ = during.unbounded_send(Message::Progress(run, p));
+                };
+                let device = device.as_deref();
+                let done = match &of {
+                    Some(of) => work::index_repository(of, &asked, device, &stop, &mut far),
+                    None => work::index(&dir, &asked, device, &stop, &mut far),
+                };
+                let _ = tx.unbounded_send(Message::Indexed(run, done));
+            });
+            rx
+        };
+        Task::stream(iced::futures::stream::once(run).flatten())
+    }
+
     /// The inputs of the Index view for the target in use.
     fn read_indexing(&mut self) {
         let dir = self.target().map(Path::to_path_buf).unwrap_or_default();
-        self.directory_images = dir.is_dir() && work::directory_images(&dir);
+        self.read_taken();
         (self.indexing, self.origin) = Indexing::of(
             &dir,
             self.settings.model.as_ref(),
@@ -896,7 +1150,7 @@ impl App {
         if self.unindexed() {
             self.settings.tab = Tab::Index;
             self.load_devices();
-        } else if self.settings.tab == Tab::Index && !path.is_dir() {
+        } else if self.settings.tab == Tab::Index && !path.is_dir() && self.repository.is_none() {
             self.settings.tab = Tab::Search;
         }
         self.save();
@@ -928,8 +1182,16 @@ impl App {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let of = match &message {
             Message::Search | Message::Found(..) | Message::FileDropped(_) => Some(Tab::Search),
-            Message::RunIndex | Message::StopIndex | Message::Indexed(..) => Some(Tab::Index),
-            Message::Browse | Message::BrowsePage(_) | Message::Browsed(..) => Some(Tab::Browser),
+            Message::RunIndex
+            | Message::RunRepository
+            | Message::StopIndex
+            | Message::Indexed(..) => Some(Tab::Index),
+            Message::Browse
+            | Message::BrowsePage(_)
+            | Message::Browsed(..)
+            | Message::PickedRestore(_)
+            | Message::Compact(_)
+            | Message::Tended(..) => Some(Tab::Browser),
             Message::RunBuild | Message::Built(_) => Some(Tab::Build),
             _ => None,
         };
@@ -1018,10 +1280,7 @@ impl App {
         let engines = self.engines.clone();
         let device = self.settings.device.clone();
         job(
-            move || match target.is_dir() {
-                true => work::search_directory(&engines, &target, &asked, device.as_deref()),
-                false => work::search_file(&target, &asked),
-            },
+            move || work::search_target(&engines, &target, &asked, device.as_deref()),
             move |found| Message::Found(session, found),
         )
     }
@@ -1042,12 +1301,17 @@ impl App {
         self.preview_open = false;
     }
 
-    /// Window subscriptions: listen for files dropped onto the window.
+    /// Window subscriptions: files dropped onto the window, and the key
+    /// that puts a popup away.
     pub fn subscription(&self) -> iced::Subscription<Message> {
         iced::event::listen_with(|event, _status, _window| match event {
             iced::Event::Window(iced::window::Event::FileDropped(path)) => {
                 Some(Message::FileDropped(path))
             }
+            iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                ..
+            }) => Some(Message::CloseRepository),
             _ => None,
         })
     }
@@ -1192,6 +1456,11 @@ impl App {
                         return self.browse();
                     }
                     Tab::Index => self.load_devices(),
+                    // another program may have written the index since
+                    Tab::Mcp => {
+                        let served = self.target().map(work::served);
+                        self.serve(served.unwrap_or_default());
+                    }
                     Tab::Search => return self.back_to_search(),
                     _ => {}
                 }
@@ -1388,11 +1657,10 @@ impl App {
                 }
             }
             Message::FileDropped(path) => {
-                if self.settings.tab != Tab::Search || self.busy() {
+                if self.settings.tab != Tab::Search || self.busy() || self.naming.is_some() {
                     return Task::none();
                 }
-                let is_dir = self.target().is_some_and(Path::is_dir);
-                if !is_dir {
+                if !self.in_words {
                     self.status =
                         Status::Failed("open an indexed directory to search by picture".into());
                     return Task::none();
@@ -1452,9 +1720,9 @@ impl App {
                     self.status = Status::Idle;
                     return self.show_last_turn();
                 }
-                // of a directory alone: the file of an index is
-                // searched with its vectors, and no device is asked
-                let fitted = target.is_dir() && self.settings.device.is_some();
+                // of a source that is asked in words: any other file
+                // is searched with a vector, and no device is asked
+                let fitted = self.in_words && self.settings.device.is_some();
                 if fitted {
                     self.fit_device();
                 }
@@ -1544,9 +1812,7 @@ impl App {
                 let refreshed = refreshed(&source, &found);
                 if refreshed {
                     self.report_let_go(&found);
-                    self.directory_images = self
-                        .target()
-                        .is_some_and(|t| t.is_dir() && work::directory_images(t));
+                    self.directory_images = self.target().is_some_and(work::directory_images);
                 }
                 match found {
                     Ok(found) => {
@@ -1641,6 +1907,7 @@ impl App {
             }
             Message::OpenFile => {
                 if let (Some(dir), Some(row)) = (self.target(), self.selected_row())
+                    && self.opens()
                     && let Err(e) = work::open_file(dir, row)
                 {
                     self.status = Status::Failed(e);
@@ -1714,38 +1981,84 @@ impl App {
                 let shown = self.update(Message::Tab(Tab::Index));
                 return Task::batch([shown, self.update(Message::RunIndex)]);
             }
-            Message::RunIndex => {
-                let Some(dir) = self.target().filter(|t| t.is_dir()).map(Path::to_path_buf) else {
-                    self.status = Status::Failed("an index is of a directory".into());
-                    return Task::none();
-                };
-                if self.busy() {
+            Message::OpenRepository => {
+                if self.busy() || self.naming.is_some() {
                     return Task::none();
                 }
-                self.fit_device();
-                self.status = Status::Working(format!("indexing {}", dir.display()));
-                self.progress = None;
-                self.summary = None;
-                let asked = self.indexing.clone();
-                let device = self.settings.device.clone();
-                let stop = work::Stop::default();
-                self.stop = Some(stop.clone());
-                self.run += 1;
-                let run = self.run;
-                // the messages of the run as they come: how far it is,
-                // and at last what it did
-                let run = async move {
-                    let (tx, rx) = iced::futures::channel::mpsc::unbounded();
-                    std::thread::spawn(move || {
-                        let during = tx.clone();
-                        let done = work::index(&dir, &asked, device.as_deref(), &stop, &mut |p| {
-                            let _ = during.unbounded_send(Message::Progress(run, p));
-                        });
-                        let _ = tx.unbounded_send(Message::Indexed(run, done));
+                let mut naming = Naming::default();
+                naming.fit(&self.settings);
+                self.naming = Some(naming);
+                // what failed before is not of it, and is said again in
+                // the Index view if it is put away
+                self.status = Status::Idle;
+                self.load_devices();
+                return iced::widget::operation::focus(REPOSITORY);
+            }
+            // while it runs it is stopped, and not put away
+            Message::CloseRepository => {
+                if self.naming.is_some() && !self.busy() {
+                    self.naming = None;
+                    self.status = Status::Idle;
+                }
+            }
+            Message::RepositoryFrom(text) => self.name(|n| {
+                n.of.from = text;
+                n.offer_file();
+            }),
+            Message::RepositoryOut(text) => self.name(|n| {
+                n.out_named = !text.trim().is_empty();
+                n.of.out = text.into();
+            }),
+            Message::RepositoryModel(text) => self.name(|n| n.model = Some(text)),
+            Message::RepositoryDocument(text) => self.name(|n| n.prefixes.0 = text),
+            Message::RepositoryQuery(text) => self.name(|n| n.prefixes.1 = text),
+            Message::PickRepositoryOut => {
+                let name = self.naming.as_ref().map(|n| n.of.file_name());
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("aildb index", &["aildb"])
+                        .set_file_name(name.unwrap_or_default())
+                        .save_file(),
+                    |h| Message::PickedRepositoryOut(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedRepositoryOut(path) => {
+                if let Some(path) = path {
+                    self.name(|n| {
+                        n.out_named = true;
+                        n.of.out = path;
                     });
-                    rx
+                }
+            }
+            Message::PickRepositoryModel => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("GGUF", &["gguf"])
+                        .add_filter("Every file", &["*"])
+                        .pick_file(),
+                    |h| Message::PickedRepositoryModel(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedRepositoryModel(path) => {
+                if let Some(path) = path {
+                    self.name(|n| n.model = Some(path.display().to_string()));
+                }
+            }
+            Message::RunRepository => {
+                self.name(Naming::settle);
+                if let Some(n) = self.naming.clone() {
+                    return self.start(PathBuf::new(), Some(n.of), n.asked);
+                }
+            }
+            Message::RunIndex => {
+                let of = self.repository.clone();
+                let dir = self.target().filter(|t| t.is_dir()).map(Path::to_path_buf);
+                let Some(dir) = dir.or_else(|| of.as_ref().map(|_| PathBuf::new())) else {
+                    self.status =
+                        Status::Failed("an index is of a directory or of a repository".into());
+                    return Task::none();
                 };
-                return Task::stream(iced::futures::stream::once(run).flatten());
+                return self.start(dir, of, self.indexing.clone());
             }
             Message::StopIndex => {
                 if let Some(stop) = &self.stop {
@@ -1762,14 +2075,46 @@ impl App {
                 self.progress = None;
                 self.stop = None;
                 match done {
+                    // the popup stays, with what is under it as it was
+                    Ok(ran) if ran.nothing && self.naming.is_some() => {
+                        self.status = Status::Done(STOPPED.into());
+                    }
                     Ok(ran) => {
-                        self.status = Status::Done(
-                            match ran.summary.stopped {
-                                true => "the run was stopped: the index is what it published",
-                                false => "the index is as the directory is",
+                        let said = match (ran.summary.stopped, &ran.repository) {
+                            (true, _) => "the run was stopped: the index is what it published",
+                            (false, Some(_)) => "the index is of the last commit",
+                            (false, None) => "the index is as the directory is",
+                        };
+                        // the index of a repository is a source of its
+                        // own: the one in use after the run that made
+                        // it. One that was stopped before it published
+                        // made none
+                        let file = ran.repository.as_ref().map(|(_, file)| file.clone());
+                        let mut shown = Task::none();
+                        if let Some(file) = file {
+                            if !file.is_file() {
+                                self.status = Status::Done(said.into());
+                                self.summary = Some(ran);
+                                return Task::none();
                             }
-                            .into(),
-                        );
+                            // what the popup asked for is there, and its
+                            // run is said in the Index view
+                            if self.naming.take().is_some() {
+                                self.settings.tab = Tab::Index;
+                            }
+                            // a directory that has the file as its
+                            // index stays in use
+                            let same = self.target().is_some_and(|t| same_index(t, &file));
+                            if !same {
+                                self.settings.tab = match self.settings.tab {
+                                    // what is read elsewhere stays
+                                    Tab::Search => Tab::Index,
+                                    tab => tab,
+                                };
+                                shown = self.open(&file);
+                            }
+                        }
+                        self.status = Status::Done(said.into());
                         self.summary = Some(ran);
                         // a directory that has no index yet is
                         // offered what this one was indexed with:
@@ -1779,12 +2124,95 @@ impl App {
                         // run that was stopped before it published
                         self.read_indexing();
                         if self.origin == Origin::Index
-                            && work::indexed(self.target().unwrap_or(Path::new("")))
+                            && self.target().is_some_and(|t| work::file_of(t).is_file())
                         {
                             self.settings.last = Some(self.indexing.model());
                             self.save();
                         }
-                        self.browsed = Browsed::default();
+                        // Browser may have been opened while the run went,
+                        // when it could not read the index
+                        let again = self.browser_again().unwrap_or_else(Task::none);
+                        return Task::batch([shown, again]);
+                    }
+                    Err(e) => {
+                        // one of the index in use may have written a part
+                        // of it before it failed
+                        let of_target =
+                            |n: &Naming| self.target().is_some_and(|t| same_index(t, &n.of.out));
+                        if self.naming.as_ref().is_some_and(of_target) {
+                            self.summary = None;
+                        }
+                        self.status = Status::Failed(e);
+                        // Browser reads the index that is there, as after
+                        // a run that ended well: it waited for the run,
+                        // or this one wrote a part before it failed. The
+                        // popup says itself why its run failed
+                        let there = self.target().is_some_and(|t| work::file_of(t).is_file());
+                        if self.naming.is_none() {
+                            self.run_failed = Some(self.status.clone());
+                            if there {
+                                return self.browser_again().unwrap_or_else(Task::none);
+                            }
+                        }
+                    }
+                }
+            }
+            Message::PickRestore => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .set_title("A new or an empty directory for the files")
+                        .pick_folder(),
+                    |h| Message::PickedRestore(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedRestore(to) => {
+                if let (Some(to), Some(target), false) = (to, self.target(), self.busy()) {
+                    let file = work::file_of(target);
+                    self.status = Status::Working("restoring the files".into());
+                    self.tended = None;
+                    self.tending = true;
+                    let opened = self.opened;
+                    return job(
+                        move || work::restore(&file, &to),
+                        move |done| Message::Tended(opened, false, done),
+                    );
+                }
+            }
+            Message::AskCompress(ask) => self.ask_compress = ask,
+            Message::Compact(compress) => {
+                self.ask_compress = false;
+                if let (Some(target), false) = (self.target(), self.busy()) {
+                    let file = work::file_of(target);
+                    self.status = Status::Working("compacting the index".into());
+                    self.tended = None;
+                    self.tending = true;
+                    let opened = self.opened;
+                    return job(
+                        move || work::compact(&file, compress),
+                        move |done| Message::Tended(opened, true, done),
+                    );
+                }
+            }
+            // of a target that was closed since: what was done to its
+            // file is not said of the one that is open
+            Message::Tended(opened, ..) if opened != self.opened => {}
+            Message::Tended(_, wrote, done) => {
+                self.tending = false;
+                match done {
+                    Ok(tended) => {
+                        self.status = Status::Done(
+                            match wrote {
+                                true => "the index was written again",
+                                false => "the files were restored",
+                            }
+                            .into(),
+                        );
+                        self.tended = Some(tended);
+                        if wrote {
+                            // another file has the name of the index
+                            self.index_seen += 1;
+                            return self.browser_again().unwrap_or_else(Task::none);
+                        }
                     }
                     Err(e) => self.status = Status::Failed(e),
                 }
@@ -1960,7 +2388,7 @@ impl App {
     /// How the MCP server of the target is added to each client.
     pub fn exports(&self) -> Vec<(&'static str, String)> {
         match self.target() {
-            Some(t) => work::export(t, &work::engine()),
+            Some(_) => work::export_of(&self.served, &work::engine()),
             None => Vec::new(),
         }
     }

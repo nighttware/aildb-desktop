@@ -283,3 +283,63 @@ pub fn filmed(top: &std::path::Path, store: bool) -> std::path::PathBuf {
     aildb::index::run(&dir, &options, &mut |_| {}).unwrap();
     dir
 }
+
+/// Git run in `dir`, with a name of its own and no setting of the
+/// machine that would change what it does.
+pub fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?}: {said}");
+}
+
+/// A repository of two files and one commit, `books` in `top`.
+pub fn repository(top: &std::path::Path) -> std::path::PathBuf {
+    let dir = top.join("books");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    git(&dir, &["init", "-q"]);
+    std::fs::write(dir.join("src/one.rs"), "fn hammer() {}\n").unwrap();
+    std::fs::write(dir.join("read.md"), "# zebra\n\nstripes\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "one"]);
+    dir
+}
+
+/// Whether this process is the one that the test `name` runs in alone,
+/// with the variables `vars` in its environment. Where it is not, such
+/// a process is started and has to pass, and the test that asked has
+/// nothing left to do: the environment of a process with other tests
+/// in it is never written.
+pub fn alone(name: &str, vars: &[(&str, &std::path::Path)]) -> bool {
+    const ALONE: &str = "AILDB_TEST_ALONE";
+    if std::env::var_os(ALONE).is_some_and(|n| n == name) {
+        return true;
+    }
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--nocapture"])
+        .env(ALONE, name)
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    false
+}
+
+/// A directory of temporary files that git looks for no work tree
+/// above, for the test `name`, in a process of its own; nothing in the
+/// process that started it.
+pub fn no_tree_above(name: &str) -> Option<tempfile::TempDir> {
+    let all = std::env::temp_dir();
+    alone(name, &[("GIT_CEILING_DIRECTORIES", &all)]).then(|| tempfile::tempdir_in(all).unwrap())
+}

@@ -4,8 +4,8 @@
 //! is of what is pressed or typed into.
 
 use iced::widget::{
-    Column, Id, button, checkbox, column, container, image, mouse_area, pick_list, progress_bar,
-    responsive, row, scrollable, space, text, text_input, tooltip,
+    Column, Id, button, checkbox, column, container, image, mouse_area, opaque, pick_list,
+    progress_bar, responsive, row, scrollable, space, stack, text, text_input, tooltip,
 };
 use iced::{Alignment, Element, Length, Padding};
 
@@ -15,7 +15,10 @@ use crate::icons::{Icon, Tone, icon};
 use crate::settings::Tab;
 use crate::theme::{self, BannerKind};
 use crate::work::{self, Found, MEASURES, Refresh, Row, Shown};
-use crate::{App, COMPOSER, FEED, FEED_END, FEED_GAP, Message, Place, Status, Turn, TurnOutcome};
+use crate::{
+    App, COMPOSER, FEED, FEED_END, FEED_GAP, Message, Naming, Place, REPOSITORY, Status, Turn,
+    TurnOutcome,
+};
 
 type El<'a> = Element<'a, Message>;
 
@@ -73,7 +76,7 @@ fn danger_icon_btn<'a>(
 fn field<'a>(
     label: &'a str,
     hint: &'a str,
-    value: &'a str,
+    value: &str,
     on: impl Fn(String) -> Message + 'a,
 ) -> Column<'a, Message> {
     column![
@@ -275,7 +278,7 @@ fn section<'a>(said: &'a str, inputs: impl Into<El<'a>>) -> Column<'a, Message> 
 fn file_field<'a>(
     label: &'a str,
     hint: &'a str,
-    value: &'a str,
+    value: &str,
     on: impl Fn(String) -> Message + 'a,
     pick: Message,
     id: &'static str,
@@ -293,6 +296,33 @@ fn file_field<'a>(
     .spacing(8)
     .align_y(Alignment::End)
     .into()
+}
+
+/// How far a run of the index is.
+fn counted<'a>(p: work::Progress) -> Column<'a, Message> {
+    let done = match p.transcribed_ms {
+        0 => format!(
+            "{} / {} files  \u{b7}  {} chunks",
+            p.files_done, p.files, p.embedded
+        ),
+        // it goes on while a long recording is heard, where
+        // the others stay
+        heard => format!(
+            "{} / {} files  \u{b7}  {} chunks  \u{b7}  {} of audio",
+            p.files_done,
+            p.files,
+            p.embedded,
+            work::lasting(heard)
+        ),
+    };
+    column![
+        text(done).size(13).style(theme::secondary_text),
+        progress_bar(0.0..=p.files.max(1) as f32, p.files_done as f32)
+            .girth(4)
+            .style(theme::progress),
+    ]
+    .spacing(7)
+    .width(Length::Fill)
 }
 
 /// A form, which is scrolled, over the bar of its buttons, which is
@@ -430,6 +460,9 @@ const BAR: f32 = 56.0;
 /// The most height of what failed over a view, which is scrolled where
 /// it says more.
 const FAILURE: f32 = 132.0;
+/// The most of the height of Browser that what is said of the whole
+/// file has, over its records.
+const ABOUT: f32 = 0.45;
 /// The width of the sidebar.
 const SIDEBAR: f32 = 236.0;
 
@@ -1008,11 +1041,152 @@ impl App {
 
         root = root.push(main);
 
-        container(root)
+        let window = container(root)
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(theme::canvas_bg)
+            .style(theme::canvas_bg);
+        // the window is the first of the stack with a popup or without,
+        // so that it keeps what it has
+        stack![window]
+            .push(self.naming.as_ref().map(|n| {
+                opaque(
+                    container(self.view_naming(n))
+                        .center(Length::Fill)
+                        .padding(SIDE)
+                        .style(theme::shade),
+                )
+            }))
             .into()
+    }
+
+    /// The popup that asks for the index of a repository. It stays
+    /// while the run goes, which it says and stops, and after one that
+    /// failed, with what was written into it.
+    fn view_naming<'a>(&'a self, n: &'a Naming) -> El<'a> {
+        let can_run = !self.busy();
+        let named = !n.of.from.trim().is_empty();
+        let mut inputs = column![
+            column![
+                text("Address or path of the repository")
+                    .size(13)
+                    .style(theme::secondary_text),
+                text_input("https://github.com/nighttware/aildb", &n.of.from)
+                    .id(Id::new(REPOSITORY))
+                    .on_input(Message::RepositoryFrom)
+                    .padding([9, 11])
+                    .size(13)
+                    .style(theme::field_input),
+            ]
+            .spacing(6),
+            file_field(
+                "File of the index",
+                "/path/to/repository.aildb",
+                &n.of.out.to_string_lossy(),
+                Message::RepositoryOut,
+                Message::PickRepositoryOut,
+                "pick-repository-out",
+            ),
+            file_field(
+                "GGUF model file",
+                "/path/to/model.gguf",
+                &n.asked.model,
+                Message::RepositoryModel,
+                Message::PickRepositoryModel,
+                "pick-repository-model",
+            ),
+        ]
+        .spacing(14);
+        // the model that is offered comes with its own
+        if n.other_model() {
+            inputs = inputs.push(
+                row![
+                    field(
+                        "Document prefix",
+                        "search_document: ",
+                        &n.asked.document_prefix,
+                        Message::RepositoryDocument
+                    )
+                    .width(Length::Fill),
+                    field(
+                        "Query prefix",
+                        "search_query: ",
+                        &n.asked.query_prefix,
+                        Message::RepositoryQuery
+                    )
+                    .width(Length::Fill),
+                ]
+                .spacing(8),
+            );
+        }
+        inputs = inputs.push(
+            text(
+                "Git has to be installed. It fetches the last commit of the repository's own \
+                 branch. A name or a password in an address of HTTP is not kept.",
+            )
+            .size(12)
+            .line_height(1.4)
+            .style(theme::muted_text),
+        );
+        if let Status::Failed(why) = &self.status {
+            inputs = inputs.push(
+                container(notice(why.as_str(), BannerKind::Danger))
+                    .id(Id::new("repository-failed")),
+            );
+        }
+        // a run that wrote the index closes the popup
+        if let Status::Done(what) = &self.status {
+            inputs = inputs.push(
+                container(notice(what.as_str(), BannerKind::Neutral))
+                    .id(Id::new("repository-stopped")),
+            );
+        }
+        match (self.progress, &self.stop) {
+            (Some(p), _) => inputs = inputs.push(counted(p)),
+            // nothing is counted while git fetches
+            (None, Some(_)) => {
+                inputs = inputs.push(
+                    text("Git fetches the last commit.")
+                        .size(13)
+                        .style(theme::secondary_text),
+                );
+            }
+            (None, None) => {}
+        }
+        let away: El = match &self.stop {
+            Some(_) => button(title("Stop", 14.0))
+                .padding([9, 16])
+                .style(theme::secondary_button)
+                .on_press(Message::StopIndex)
+                .into(),
+            None => button(title("Cancel", 14.0))
+                .padding([9, 16])
+                .style(theme::secondary_button)
+                .on_press_maybe(can_run.then_some(Message::CloseRepository))
+                .into(),
+        };
+        let bar = row![
+            space().width(Length::Fill),
+            container(away).id(Id::new("close-repository")),
+            container(
+                button(title("Index repository", 14.0))
+                    .padding([9, 16])
+                    .style(theme::accent_button)
+                    .on_press_maybe((can_run && named).then_some(Message::RunRepository)),
+            )
+            .id(Id::new("run-repository")),
+        ]
+        .spacing(8);
+        container(column![
+            container(title("Index a Git repository", 17.0)).padding([16, 20]),
+            h_rule(),
+            scrollable(container(inputs).padding([18, 20])).style(theme::subtle_scrollable),
+            h_rule(),
+            container(bar).padding([14, 20]),
+        ])
+        .max_width(600)
+        .style(theme::card)
+        .id(Id::new("repository"))
+        .into()
     }
 
     /// Why what was asked for in this view failed, whole: its cause is
@@ -1021,6 +1195,10 @@ impl App {
         let Status::Failed(why) = self.shown_status() else {
             return None;
         };
+        // the popup says it
+        if self.naming.is_some() {
+            return None;
+        }
         let turn = self.turns.last().map(|t| &t.outcome);
         if self.settings.tab == Tab::Search
             && matches!(turn, Some(TurnOutcome::Error(said)) if said == why)
@@ -1172,6 +1350,18 @@ impl App {
         let sources_header = row![
             text("Sources").size(13).style(theme::secondary_text),
             space().width(Length::Fill),
+            icon_btn(
+                Icon::Branch,
+                15.0,
+                match self.busy() {
+                    true => Tone::Muted,
+                    false => Tone::Secondary,
+                },
+                "Index a Git repository",
+                "add-repository",
+                false,
+                (!self.busy()).then_some(Message::OpenRepository),
+            ),
             icon_btn(
                 Icon::FolderPlus,
                 15.0,
@@ -1431,7 +1621,7 @@ impl App {
         {
             let evidence = Evidence {
                 copied: self.excerpt_copied,
-                opens: record.path().is_some() && self.target().is_some_and(|t| t.is_dir()),
+                opens: self.opens(),
                 unread: self.selected_found().and_then(|f| f.unread(record)),
                 least: self.selected_found().and_then(|f| f.least),
             };
@@ -1501,7 +1691,7 @@ impl App {
                 .on_press(Message::Tab(Tab::Browser)),
         ]
         .spacing(8);
-        if directory {
+        if directory || self.repository_of.is_some() {
             let can_run = !self.busy();
             let tone = if can_run {
                 Tone::Secondary
@@ -1519,12 +1709,17 @@ impl App {
             );
         }
 
-        let (said, description) = match directory {
-            true => (
+        let (said, description) = match (directory, self.in_words) {
+            (true, _) => (
                 format!("Search {name}"),
                 "Ask in natural language to retrieve matching passages from this directory.",
             ),
-            false => (
+            (false, true) => (
+                format!("Search {name}"),
+                "Ask in natural language to retrieve matching passages from this index, which is \
+                 searched as it is.",
+            ),
+            (false, false) => (
                 format!("Query {name}"),
                 "Enter comma-separated vector coordinates to search this index file.",
             ),
@@ -1550,13 +1745,13 @@ impl App {
     fn view_composer(&self) -> El<'_> {
         let directory = self.target().is_some_and(|t| t.is_dir());
         let placeholder = match self.target() {
-            Some(t) if t.is_dir() && self.asked.image.is_some() => {
+            Some(_) if self.in_words && self.asked.image.is_some() => {
                 "Press Enter or Search to match this picture, or type words instead..."
             }
-            Some(t) if t.is_dir() && self.directory_images => {
+            Some(_) if self.in_words && self.directory_images => {
                 "Ask in words, or pick or drop a picture..."
             }
-            Some(t) if t.is_dir() => "Ask in words...",
+            Some(_) if self.in_words => "Ask in words...",
             Some(_) => "Enter vector values, separated by commas...",
             None => "Paste a folder or index path...",
         };
@@ -1624,7 +1819,7 @@ impl App {
         .spacing(4)
         .align_y(Alignment::Center);
 
-        if directory {
+        if self.in_words {
             let enabled = self.directory_images && !self.busy();
             let tip = match self.directory_images {
                 true => "Search by picture (PNG or JPEG)",
@@ -2091,7 +2286,10 @@ impl App {
     }
 
     fn view_index(&self) -> El<'_> {
-        if !self.target().is_some_and(|t| t.is_dir()) {
+        let directory = self.target().is_some_and(|t| t.is_dir());
+        let can_run = !self.busy();
+        let of_repository = self.repository.is_some();
+        if !directory && !of_repository {
             return need_target_card(
                 "Index a directory",
                 "Select or open a directory in the sidebar to build or refresh its local vector \
@@ -2100,9 +2298,12 @@ impl App {
             );
         }
         let i = &self.indexing;
-        let can_run = !self.busy();
-
-        let mut parts = column![page_header("Index Directory", None, None)];
+        // what it is of is asked for in the popup, and not here
+        let (what, named, run) = match of_repository {
+            true => ("repository", "Index Repository", "Index repository"),
+            false => ("directory", "Index Directory", "Index directory"),
+        };
+        let mut parts = column![page_header(named, None, None)];
 
         // what the last run said, before the inputs of the next one
         if let Some(ran) = &self.summary {
@@ -2135,8 +2336,25 @@ impl App {
             ));
         }
 
+        if let Some(of) = &self.repository_of {
+            let line = |said: String| {
+                text(said)
+                    .size(13)
+                    .line_height(1.4)
+                    .wrapping(text::Wrapping::WordOrGlyph)
+            };
+            let commit = match of.commit.as_str() {
+                "" => "The index has a part of a commit: a run was stopped.".to_string(),
+                commit => format!("The index is of the commit {commit}."),
+            };
+            parts = parts.push(section(
+                "Repository",
+                column![line(of.url.clone()), line(commit)].spacing(6),
+            ));
+        }
+
         let model = column![]
-            .push(self.origin.line().map(|line| {
+            .push(self.origin.line_of(what).map(|line| {
                 container(
                     text(line)
                         .size(13)
@@ -2218,10 +2436,10 @@ impl App {
                 .id(Id::new("device")),
             )
             .push(
-                text(
-                    "The device that indexes this directory and embeds the questions asked of \
-                     it, of those the engine of this program computes on.",
-                )
+                text(format!(
+                    "The device that indexes this {what} and embeds the questions asked of it, \
+                     of those the engine of this program computes on."
+                ))
                 .size(12)
                 .line_height(1.4)
                 .style(theme::muted_text),
@@ -2249,7 +2467,7 @@ impl App {
             .push(section("Chunking and storage", chunks));
 
         let mut bar = row![
-            button(title("Index directory", 14.0))
+            button(title(run, 14.0))
                 .padding([9, 16])
                 .style(theme::accent_button)
                 .on_press_maybe(can_run.then_some(Message::RunIndex)),
@@ -2263,30 +2481,16 @@ impl App {
 
         // how far a run is, beside the button that stops it
         if let Some(p) = self.progress {
-            let done = match p.transcribed_ms {
-                0 => format!(
-                    "{} / {} files  \u{b7}  {} chunks",
-                    p.files_done, p.files, p.embedded
-                ),
-                // it goes on while a long recording is heard, where
-                // the others stay
-                heard => format!(
-                    "{} / {} files  \u{b7}  {} chunks  \u{b7}  {} heard",
-                    p.files_done,
-                    p.files,
-                    p.embedded,
-                    work::clock(heard)
-                ),
-            };
+            bar = bar.push(space().width(8)).push(counted(p));
+        }
+        // nothing is counted while git fetches
+        if self.progress.is_none() && self.stop.is_some() && of_repository {
             bar = bar.push(space().width(8)).push(
-                column![
-                    text(done).size(13).style(theme::secondary_text),
-                    progress_bar(0.0..=p.files.max(1) as f32, p.files_done as f32)
-                        .girth(4)
-                        .style(theme::progress),
-                ]
-                .spacing(7)
-                .width(Length::Fill),
+                text(
+                    "Git is asked for the last commit, and fetches it if the index is of another.",
+                )
+                .size(13)
+                .style(theme::secondary_text),
             );
         }
         form(parts, bar.into())
@@ -2302,7 +2506,6 @@ impl App {
             );
         }
         let b = &self.browsed;
-        let selected = self.record.and_then(|i| b.records.get(i));
         let can_prev = !self.busy() && b.first > 0;
         let can_next = !self.busy() && b.first + b.records.len() < b.total;
         let turn = |kind: Icon, tip, id: &'static str, can: bool, next: bool| {
@@ -2343,6 +2546,37 @@ impl App {
         .spacing(4)
         .align_y(Alignment::Center);
 
+        column![
+            page_header("Index Browser", None, Some(controls.into())),
+            // what is said of the whole file has a part of the height at
+            // the most, in which it is scrolled: however much it is, the
+            // records are under it
+            responsive(move |seen| {
+                column![
+                    container(
+                        scrollable(
+                            column![self.view_tending()]
+                                .push((!b.report.is_empty()).then(|| stats_grid(&b.report)))
+                        )
+                        .id(Id::new("browser-about"))
+                        .width(Length::Fill)
+                        .style(theme::subtle_scrollable),
+                    )
+                    .max_height(seen.height * ABOUT),
+                    strong_rule(),
+                    self.view_browsed(),
+                ]
+                .into()
+            }),
+        ]
+        .into()
+    }
+
+    /// The records of a page of the browser, and the one that is chosen
+    /// beside them.
+    fn view_browsed(&self) -> El<'_> {
+        let b = &self.browsed;
+        let selected = self.record.and_then(|i| b.records.get(i));
         let mut records = column![];
         for (i, r) in b.records.iter().enumerate() {
             let active = self.record == Some(i);
@@ -2382,27 +2616,116 @@ impl App {
                 .push(h_rule());
         }
 
-        let stats: El = match b.report.is_empty() {
-            true => space().into(),
-            false => stats_grid(&b.report),
-        };
-        column![
-            page_header("Index Browser", None, Some(controls.into())),
-            stats,
-            strong_rule(),
-            row![
-                scrollable(records)
-                    .width(Length::FillPortion(2))
-                    .height(Length::Fill)
-                    .style(theme::subtle_scrollable),
-                v_rule(),
-                container(document_preview(selected, false, false, None, self.read()))
-                    .width(Length::FillPortion(3))
-                    .height(Length::Fill),
-            ]
-            .height(Length::Fill),
+        row![
+            scrollable(records)
+                .id(Id::new("browser-records"))
+                .width(Length::FillPortion(2))
+                .height(Length::Fill)
+                .style(theme::subtle_scrollable),
+            v_rule(),
+            container(document_preview(selected, false, false, None, self.read()))
+                .id(Id::new("browser-preview"))
+                .width(Length::FillPortion(3))
+                .height(Length::Fill),
         ]
+        .height(Length::Fill)
         .into()
+    }
+
+    /// What is done to the file of an index as a whole, and what the
+    /// last of it did; nothing until the file was checked.
+    fn view_tending(&self) -> El<'_> {
+        let b = &self.browsed;
+        let mut all = column![].spacing(10);
+        if !b.report.is_empty() {
+            let can = !self.busy();
+            let one = |kind: Icon, label: &'static str, id: &'static str, can: bool, msg| {
+                let tone = if can { Tone::Secondary } else { Tone::Muted };
+                container(
+                    button(face(kind, tone, label))
+                        .padding([7, 12])
+                        .style(theme::secondary_button)
+                        .on_press_maybe(can.then_some(msg)),
+                )
+                .id(Id::new(id))
+            };
+            let mut acts = row![
+                one(
+                    Icon::Folder,
+                    "Restore files",
+                    "restore-files",
+                    can && b.kept > 0,
+                    Message::PickRestore
+                ),
+                one(
+                    Icon::Hammer,
+                    "Compact",
+                    "compact",
+                    can,
+                    Message::Compact(false)
+                ),
+            ]
+            .spacing(8);
+            if b.plain && b.kept > 0 {
+                acts = acts.push(one(
+                    Icon::Database,
+                    "Compress files",
+                    "ask-compress",
+                    can && !self.ask_compress,
+                    Message::AskCompress(true),
+                ));
+            }
+            all = all.push(acts);
+            if self.ask_compress {
+                all = all.push(notice(
+                    "The index is written again with its files compressed without loss. An aildb \
+                     before 0.5.0 does not read it then, and nothing makes it as it was.",
+                    BannerKind::Neutral,
+                ));
+                all = all.push(
+                    row![
+                        one(
+                            Icon::Check,
+                            "Compress the files of this index",
+                            "compress",
+                            can,
+                            Message::Compact(true)
+                        ),
+                        one(
+                            Icon::Close,
+                            "Cancel",
+                            "cancel-compress",
+                            true,
+                            Message::AskCompress(false)
+                        ),
+                    ]
+                    .spacing(8),
+                );
+            }
+        }
+        if let Some(done) = &self.tended {
+            all = all.push(
+                container(
+                    text(done.said.as_str())
+                        .size(13)
+                        .line_height(1.4)
+                        .wrapping(text::Wrapping::WordOrGlyph),
+                )
+                .id(Id::new("tended")),
+            );
+            if !done.missing.is_empty() {
+                all = all.push(unread_list(done.missing.clone(), "not-restored"));
+            }
+        }
+        container(all)
+            .padding(Padding {
+                top: 0.0,
+                right: SIDE,
+                bottom: 14.0,
+                left: SIDE,
+            })
+            .width(Length::Fill)
+            .into()
     }
 
     fn view_build(&self) -> El<'_> {

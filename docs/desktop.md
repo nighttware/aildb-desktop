@@ -52,11 +52,15 @@ what is pressed or typed into: no text has one to be seen by.
 
 Under `Sources` in the sidebar are the targets: a directory, which
 `aildb index` indexes and a search finds by words, or the file of an
-index, which a search finds by a vector. Icon buttons open a folder or
-an index file through the system dialogs, or toggle an inline path
-input. Each source shows a folder or database icon, opens on click,
-pins to the top via its pin icon, and leaves the list via its close
-icon, which removes nothing from disk.
+index. The file of an index that names its model, as that of a
+repository or one that was moved from its directory, is searched in
+words too, and one of `aildb build` by a vector. Icon buttons ask for
+the index of a repository of git in a popup, open a folder or an index
+file through the system dialogs, or toggle an inline path input. The
+first, a branch of git, waits while something is under way. Each source
+shows a folder or database icon, opens on click, pins to the top via its
+pin icon, and leaves the list via its close icon, which removes nothing
+from disk.
 
 The questions asked of a source and their results stay with it while
 the window is open: a click on another source shows those of that
@@ -165,7 +169,12 @@ text or picture query. When the directory has no projector, the
 picture button is disabled with a tooltip pointing to Index and a
 dropped picture says so. When another writer has the index,
 the search is made on the index as it was published last and the turn
-says so. For a file, a query is a vector of comma-separated numbers.
+says so. The file of an index that names its model is asked in words or
+by a picture as a directory is (`aildb search FILE --text`), and is
+never refreshed: it has no `No refresh`. Its model is where the index
+says. The numbers of a vector, as many as the index has dimensions and
+with commas between them, are still taken for a vector there. Any other
+file is asked by such a vector alone.
 The composer is a bar at the bottom of the view, in one place and as
 wide as the view, and has the focus when Search is opened. It has the
 name of the source that is asked, the question and `Search`, and under
@@ -376,7 +385,7 @@ neither count. What the last run of this view said is put away when a search
 wrote the index since, or failed and may have, since the index is
 not as that run left it.
 While a recording is heard the line of the progress says how much
-was, as `1:02:05 heard`, which goes on where the files and the
+was, as `1 h 2 min 5 s of audio`, which goes on where the files and the
 chunks stay. A run that heard says for how long, and the tracks of
 recordings and videos that have records and were not read whole,
 whichever run read them, follow the files that could not be read,
@@ -391,6 +400,46 @@ another target is opened, or its own is taken off the list, the run is
 stopped in the same way, since nothing would show it or stop it from
 then on, and what it says after that is not shown.
 
+**The index of a repository.** The branch over the sources opens a
+popup over any view, which is `aildb index -r`: the address or the path
+of a repository of git, the file of the index and the model. The file
+is offered until another is named: that of the repository, in
+`repositories`, beside the `models` of the installer
+(`~/.local/share/aildb/repositories` on Linux, `~/Library/Application
+Support/aildb/repositories` on macOS,
+`%LOCALAPPDATA%\Programs\aildb\repositories` on Windows), or
+`repository` where the address says no name after its host. One that is
+there and is not an index of this repository is not written. The model
+that the installer wrote, or that of the last index, is offered with its
+projector and its prefixes. Another has no projector and the inputs for
+prefixes of its own, and the one that is offered has its own again when
+it is named again; the rest is as a new index of a directory has it. Where
+the file is an index already, what is offered is what it was made with,
+and nothing of it changes but the model that is named. Git has to be installed. It fetches the
+last commit to a copy that is removed when the run ends. The popup stays
+while the run goes, says how far it is and stops it: **Stop** is heeded
+once the copy is there, and nothing is counted until then. One that was
+stopped before it wrote anything, to a new file or to an index that was
+there, is said so in the popup, and the source in use and what the
+Index view says of its last run stay. Where the run
+fails the popup says why and keeps what was written into it; `Escape`
+and `Cancel` put it away when none goes. The file is the source in use
+after the run. It opens on this view with the address, the commit and
+what it was made with, and **Index repository** refreshes it, as `Index
+again` of Search does. Browser that was opened meanwhile reads the index
+when the run ends, and where the run failed this view says why until
+another begins or another source is opened. The button is there also
+where a directory that is open has the file as its index: where it is of
+the last commit already nothing is fetched. A record of it has no `Open
+file` there either: the files it is of are in the repository, and one of
+the same path in the directory is another. An address may have a name
+and a password in it: neither is in
+`gui.json`, in the status or in an error, and the index keeps the
+address without them, so that one that needs them is typed again in the
+popup, with the same file, for a refresh, unless git finds them by
+itself. Git asks for a password on a terminal alone: a window that was
+started from none has to have a key or a helper of git.
+
 **Browser.** Verifies the target index file whole, as `aildb check`
 does, displays the report in two columns of lines (the model and what is put
 before a document and a question, the lines and bytes of a passage,
@@ -399,7 +448,22 @@ index has no groups: a part is cut into them from 1024 records on),
 and lists records 200 per
 page beside a full document preview pane. Chevron icon buttons turn
 pages without re-checking the file, and **Check file** re-runs the
-full check.
+full check. The report says the repository and the commit of an index
+that is of one, how many files it keeps, their bytes and how many the
+index has of them, and the version of its format.
+
+Under the title are what is done to the file as a whole, and a sentence
+on the last of them. These and the report have less than half of the
+height at the most and are scrolled in it, so that the records and the
+preview are in view in a small window too. **Restore files** writes every file that the index
+keeps to a directory that is new or empty, as `aildb restore` does, and
+lists the files it has no bytes of, each with why. **Compact** writes
+the index again without what was taken out of it (`aildb compact`).
+**Compress files** is there for an index of version 1 that keeps files:
+it asks first, since an aildb before 0.5.0 does not read the index
+then and nothing makes it as it was (`aildb compact --compress`). A new
+index has its files compressed from the start. What was done to the
+file of a source is not said once another is open.
 
 **Build.** The form of `aildb build`, over the bar of its button: JSON Lines records file,
 optional binary32 vectors file, output `.aildb` path (each with
@@ -421,6 +485,9 @@ executable of that name beside `aildb-desktop` if present, otherwise
 the name alone; when none is beside it and none is in a directory of
 `PATH`, a line above them says that a client will not find the
 command. This executable is not a server.
+For the file of an index that names its model, the lines have the
+model, its projector and the prefix of a question too, so that a client
+asks in words; for any other file it asks with a vector.
 
 While a job is running, buttons that start work are disabled.
 
