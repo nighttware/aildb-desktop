@@ -2665,7 +2665,9 @@ pub fn served(target: &Path) -> Vec<String> {
             args.extend(["--projector".to_string(), c.projector]);
         }
         if !c.query_prefix.is_empty() {
-            args.extend(["--query-prefix".to_string(), c.query_prefix]);
+            // one argument: a prefix that begins with a hyphen is read
+            // as an option where it stands alone
+            args.push(format!("--query-prefix={}", c.query_prefix));
         }
     }
     args

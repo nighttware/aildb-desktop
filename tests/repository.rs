@@ -651,6 +651,37 @@ fn an_index_moved_from_its_directory_is_asked_in_words() {
     assert_eq!(json["mcpServers"]["aildb"]["args"][4], "fake:32");
 }
 
+#[test]
+fn a_prefix_that_begins_with_a_hyphen_given_to_a_client() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("books.aildb");
+    let asked = Indexing {
+        model: "fake:32".into(),
+        query_prefix: r"--- The question:\n".into(),
+        ..Default::default()
+    };
+    let of = Repository {
+        from: dir.display().to_string(),
+        out: file.display().to_string(),
+    };
+    work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {}).unwrap();
+
+    let whole = "--query-prefix=--- The question:\n";
+    let args = work::served(&file);
+    assert_eq!(args[3..], ["-m", "fake:32", whole]);
+    let lines = work::export(&file, Path::new("aildb"));
+    assert!(
+        lines[0].1.ends_with(&format!(" '{whole}'")),
+        "{}",
+        lines[0].1
+    );
+    let toml = r#", "--query-prefix=--- The question:\n"]"#;
+    assert!(lines[1].1.ends_with(toml), "{}", lines[1].1);
+    let json: serde_json::Value = serde_json::from_str(&lines[2].1).unwrap();
+    assert_eq!(json["mcpServers"]["aildb"]["args"][5], whole);
+}
+
 /// The files below `dir`, each with its bytes, but for those of an
 /// index.
 fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
