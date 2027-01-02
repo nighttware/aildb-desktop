@@ -407,7 +407,8 @@ is offered until another is named: that of the repository, in
 `repositories`, beside the `models` of the installer
 (`~/.local/share/aildb/repositories` on Linux, `~/Library/Application
 Support/aildb/repositories` on macOS,
-`%LOCALAPPDATA%\Programs\aildb\repositories` on Windows). One that is
+`%LOCALAPPDATA%\Programs\aildb\repositories` on Windows), or
+`repository` where the address says no name after its host. One that is
 there and is not an index of this repository is not written. The model
 that the installer wrote, or that of the last index, is offered with its
 prefixes, and another has the inputs for its own; the rest is as a new

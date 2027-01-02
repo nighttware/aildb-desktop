@@ -1884,14 +1884,33 @@ pub struct Repository {
 
 impl Repository {
     /// The name that the file of the index is offered: that of the
-    /// repository, as `aildb index -r` names it.
+    /// repository, as `aildb index -r` names it, or `repository` where
+    /// the address says none. Who opens an address is before its host,
+    /// so the name of one is taken from its path alone, and a name with
+    /// an `@` in it from nothing but a path of the disk: an address may
+    /// have been written without its scheme, or with a password that is
+    /// not escaped.
     pub fn file_name(&self) -> String {
-        let from = self.from.trim().trim_end_matches(['/', '\\']);
-        let name = from.rsplit(['/', '\\', ':']).next().unwrap_or_default();
+        let from = self.from.trim();
+        let path = match from.split_once("://") {
+            Some((_, rest)) => {
+                let rest = rest.split(['?', '#']).next().unwrap_or_default();
+                rest.split_once('/').map_or("", |(_, path)| path)
+            }
+            None => from,
+        };
+        let path = path.trim_end_matches(['/', '\\']);
+        let path = path
+            .strip_suffix("/.git")
+            .or_else(|| path.strip_suffix(r"\.git"))
+            .unwrap_or(path);
+        let name = path.rsplit(['/', '\\', ':']).next().unwrap_or_default();
         let name = name.strip_suffix(".git").unwrap_or(name);
-        match name.is_empty() {
-            true => "repository.aildb".to_string(),
-            false => format!("{name}.aildb"),
+        let opens = name.contains('@') && !Path::new(from).exists();
+        match name {
+            "" | "." | ".." => "repository.aildb".to_string(),
+            _ if opens => "repository.aildb".to_string(),
+            name => format!("{name}.aildb"),
         }
     }
 }

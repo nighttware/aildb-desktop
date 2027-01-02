@@ -283,6 +283,19 @@ fn the_name_a_file_is_offered() {
         ("git@github.com:nighttware/aildb.git", "aildb.aildb"),
         ("host:books", "books.aildb"),
         (r"C:\work\books", "books.aildb"),
+        ("/work/books/.git", "books.aildb"),
+        ("file:///work/books", "books.aildb"),
+        ("https://me:secret@example.org/books.git", "books.aildb"),
+        // what opens an address is in no name, whole or as it is typed
+        ("https://me:secret@example.org/", "repository.aildb"),
+        ("https://me:secret@example.org", "repository.aildb"),
+        ("https://secret@example.org/", "repository.aildb"),
+        ("https://secret@example.org", "repository.aildb"),
+        ("https://me:secret", "repository.aildb"),
+        ("https://example.org/?token=secret", "repository.aildb"),
+        ("https://me:half/secret@example.org/", "repository.aildb"),
+        ("me:secret@example.org", "repository.aildb"),
+        ("ssh://me:secret@example.org/", "repository.aildb"),
         ("", "repository.aildb"),
     ] {
         let of = Repository {
@@ -290,6 +303,28 @@ fn the_name_a_file_is_offered() {
             out: String::new(),
         };
         assert_eq!(of.file_name(), name, "{from}");
+    }
+
+    // a directory of the disk may have any name
+    let top = tempfile::tempdir().unwrap();
+    let dir = top.path().join("books@home");
+    std::fs::create_dir(&dir).unwrap();
+    let of = Repository {
+        from: dir.display().to_string(),
+        out: String::new(),
+    };
+    assert_eq!(of.file_name(), "books@home.aildb");
+
+    // and the popup offers no file with what opens an address in it
+    let mut app = App::new(None);
+    let from = "https://me:secret@example.org/";
+    send(&mut app, [Message::OpenRepository]);
+    for end in from.char_indices().map(|(at, c)| at + c.len_utf8()) {
+        send(&mut app, [Message::RepositoryFrom(from[..end].into())]);
+        let out = PathBuf::from(&app.naming.as_ref().unwrap().of.out);
+        if end > "https://".len() {
+            assert_eq!(out.file_name().unwrap(), "repository.aildb");
+        }
     }
 }
 
