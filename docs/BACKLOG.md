@@ -710,3 +710,10 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] How much of recordings a run heard is said with the unit of each
   number, `3 h 0 min 38 s of audio` (2027-01-01; `tests/media.rs`,
   `tests/window_index_media.rs`).
+- [x] The version 0.3.2 released (2027-01-02): the tag `v0.3.2`
+  names the merge `035ec56` of the pull request 27, with the engine
+  at its tag `v0.5.0`. Its release has the five installers and the
+  two payloads of CUDA that the run 53238073665 of the workflow built
+  for that merge, each with its `.sha256`, which were checked against
+  their sums before they were published. No installer of it was tried
+  by a person.
