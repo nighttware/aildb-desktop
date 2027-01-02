@@ -393,6 +393,38 @@ fn a_run_of_the_popup_stopped_before_it_published() {
     assert_eq!(app.summary, Some(ran));
 }
 
+#[test]
+fn prefixes_written_before_the_model() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("books.aildb");
+    let mut app = App::new(None);
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom(dir.display().to_string()),
+            Message::PickedRepositoryOut(Some(file.clone())),
+        ],
+    );
+    let prefixes = |app: &App| {
+        let asked = app.naming.clone().unwrap().asked;
+        (asked.document_prefix, asked.query_prefix)
+    };
+    send(&mut app, [Message::RepositoryDocument("text: ".into())]);
+    assert_eq!(prefixes(&app), ("text: ".into(), String::new()));
+    send(&mut app, [Message::RepositoryQuery("ask: ".into())]);
+    assert_eq!(prefixes(&app), ("text: ".into(), "ask: ".into()));
+    send(&mut app, [Message::RepositoryModel("fake:32".into())]);
+    assert_eq!(prefixes(&app), ("text: ".into(), "ask: ".into()));
+    run(&mut app).unwrap();
+    let made = made_with(&file);
+    assert_eq!(
+        (made.document_prefix, made.query_prefix),
+        ("text: ".into(), "ask: ".into())
+    );
+}
+
 /// What the index at `file` was made with.
 fn made_with(file: &Path) -> Indexing {
     let (made, origin) = Indexing::of(file, None, None);

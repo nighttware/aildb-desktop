@@ -96,6 +96,12 @@ fn a_repository_by_its_popup_and_its_files_restored() {
     });
     drop(app.update(Message::PickedRepositoryOut(Some(out.clone()))));
     act(&mut app, |ui| {
+        // a prefix is there to be read before a model is
+        ui.click("search_query: ").unwrap();
+        ui.typewrite("ask: ");
+    });
+    act(&mut app, |ui| {
+        assert!(ui.find("search_query: ").is_err());
         ui.click("/path/to/model.gguf").unwrap();
         ui.typewrite("fake:32");
     });

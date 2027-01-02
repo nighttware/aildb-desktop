@@ -385,6 +385,10 @@ impl Naming {
         if let Some(model) = &self.model {
             self.asked.model = model.clone();
             self.asked.projector.clear();
+        }
+        // also before any model is named, where none is offered: their
+        // inputs are there
+        if self.other_model() {
             (self.asked.document_prefix, self.asked.query_prefix) = self.prefixes.clone();
         }
     }
