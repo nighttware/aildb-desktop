@@ -1887,10 +1887,26 @@ pub struct Repository {
     /// An address that git takes, or a path. It may have a name and a
     /// password in it, and is written to no file and said in no line.
     pub from: String,
-    pub out: String,
+    /// The file as it was named, whatever its name begins or ends with:
+    /// one that is taken without it may be that of another index.
+    pub out: PathBuf,
 }
 
 impl Repository {
+    /// What git is given: a path of the disk as it is, and an address
+    /// without the blanks that were pasted with it.
+    fn address(&self) -> &str {
+        match Path::new(&self.from).is_dir() {
+            true => &self.from,
+            false => self.from.trim(),
+        }
+    }
+
+    /// Whether a file was named for the index: blanks alone are none.
+    pub fn has_out(&self) -> bool {
+        !self.out.to_string_lossy().trim().is_empty()
+    }
+
     /// The name that the file of the index is offered: that of the
     /// repository, as `aildb index -r` names it, or `repository` where
     /// the address says none. Who opens an address is before its host,
@@ -1899,7 +1915,7 @@ impl Repository {
     /// have been written without its scheme, or with a password that is
     /// not escaped.
     pub fn file_name(&self) -> String {
-        let from = self.from.trim();
+        let from = self.address();
         let path = match from.split_once("://") {
             Some((_, rest)) => {
                 let rest = rest.split(['?', '#']).next().unwrap_or_default();
@@ -2126,8 +2142,8 @@ pub fn index_repository(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Ran, String> {
     let mut run = || -> Result<Ran, Error> {
-        let (from, out) = (of.from.trim(), of.out.trim());
-        if from.is_empty() || out.is_empty() {
+        let (from, out) = (of.address(), &of.out);
+        if from.trim().is_empty() || !of.has_out() {
             return Err(Error::Usage(
                 "an index of a repository needs its address and the file to write".into(),
             ));
@@ -2135,7 +2151,7 @@ pub fn index_repository(
         // the file is a source of the window after this, wherever the
         // window is started the next time
         let out = std::path::absolute(out)
-            .map_err(|e| Error::io(format!("cannot tell where {out} is"), e))?;
+            .map_err(|e| Error::io(format!("cannot tell where {} is", out.display()), e))?;
         let mut options = asked.options(device)?;
         options.stop = Some(stop.clone());
         // the directory of the window is made, and no other

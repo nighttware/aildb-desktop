@@ -97,10 +97,7 @@ fn a_repository_indexed_searched_and_refreshed() {
             Message::RepositoryFrom("git@github.com:nighttware/aildb.git".into()),
         ],
     );
-    assert_eq!(
-        Path::new(&offered(&app)).file_name().unwrap(),
-        "aildb.aildb"
-    );
+    assert_eq!(offered(&app).file_name().unwrap(), "aildb.aildb");
     send(
         &mut app,
         [
@@ -108,7 +105,7 @@ fn a_repository_indexed_searched_and_refreshed() {
             Message::RepositoryFrom("host:books".into()),
         ],
     );
-    assert_eq!(offered(&app), "mine.aildb");
+    assert_eq!(offered(&app), Path::new("mine.aildb"));
     send(
         &mut app,
         [
@@ -116,10 +113,7 @@ fn a_repository_indexed_searched_and_refreshed() {
             Message::RepositoryFrom("host:other".into()),
         ],
     );
-    assert_eq!(
-        Path::new(&offered(&app)).file_name().unwrap(),
-        "other.aildb"
-    );
+    assert_eq!(offered(&app).file_name().unwrap(), "other.aildb");
 
     // one that lacks the model says so, writes nothing and keeps what
     // was written into it, also when its icon is pressed again
@@ -359,7 +353,7 @@ fn made_otherwise(dir: &Path, file: &Path) {
     };
     let of = Repository {
         from: dir.display().to_string(),
-        out: file.display().to_string(),
+        out: file.to_path_buf(),
     };
     work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {}).unwrap();
 }
@@ -432,6 +426,54 @@ fn an_index_that_is_named_again_keeps_what_it_was_made_with() {
         ..had
     };
     assert_eq!(made_with(&file), other);
+}
+
+/// On Unix alone, where a name may end with a space and be no text.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_is_refreshed_by_the_name_it_has() {
+    use std::os::unix::ffi::OsStrExt;
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    // the repository has a name that ends with a space too
+    let spaced = top.path().join("books ");
+    std::fs::rename(&dir, &spaced).unwrap();
+    let trimmed = top.path().join("custom.aildb");
+    made_otherwise(&spaced, &trimmed);
+    for (n, name) in [&b"custom.aildb "[..], &b"custom\xff.aildb"[..]]
+        .into_iter()
+        .enumerate()
+    {
+        let file = top.path().join(std::ffi::OsStr::from_bytes(name));
+        std::fs::copy(&trimmed, &file).unwrap();
+        for (again, popup) in [false, true].into_iter().enumerate() {
+            let other = std::fs::read(&trimmed).unwrap();
+            let commit = work::taken(&file).repository.unwrap().commit;
+            std::fs::write(spaced.join(format!("{n}{again}.md")), "whale\n").unwrap();
+            git(&spaced, &["add", "."]);
+            git(&spaced, &["commit", "-qm", "more"]);
+            let mut app = App::new(None);
+            if popup {
+                send(
+                    &mut app,
+                    [
+                        Message::OpenRepository,
+                        Message::RepositoryFrom(spaced.display().to_string()),
+                        Message::PickedRepositoryOut(Some(file.clone())),
+                    ],
+                );
+                let offered = &app.naming.as_ref().unwrap().asked;
+                assert_eq!(offered, &made_with(&trimmed));
+            } else {
+                send(&mut app, [Message::Open(file.clone())]);
+            }
+            let ran = run(&mut app).unwrap();
+            assert!(!ran.summary.rebuilt && ran.summary.added >= 1);
+            assert_eq!(app.target(), Some(file.as_path()));
+            assert_ne!(work::taken(&file).repository.unwrap().commit, commit);
+            assert!(std::fs::read(&trimmed).unwrap() == other, "another index");
+        }
+    }
 }
 
 #[test]
@@ -599,7 +641,7 @@ fn the_name_a_file_is_offered() {
     ] {
         let of = Repository {
             from: from.into(),
-            out: String::new(),
+            out: PathBuf::new(),
         };
         assert_eq!(of.file_name(), name, "{from}");
     }
@@ -610,7 +652,7 @@ fn the_name_a_file_is_offered() {
     std::fs::create_dir(&dir).unwrap();
     let of = Repository {
         from: dir.display().to_string(),
-        out: String::new(),
+        out: PathBuf::new(),
     };
     assert_eq!(of.file_name(), "books@home.aildb");
 
@@ -620,7 +662,7 @@ fn the_name_a_file_is_offered() {
     send(&mut app, [Message::OpenRepository]);
     for end in from.char_indices().map(|(at, c)| at + c.len_utf8()) {
         send(&mut app, [Message::RepositoryFrom(from[..end].into())]);
-        let out = PathBuf::from(&app.naming.as_ref().unwrap().of.out);
+        let out = app.naming.as_ref().unwrap().of.out.clone();
         if end > "https://".len() {
             assert_eq!(out.file_name().unwrap(), "repository.aildb");
         }
@@ -682,7 +724,7 @@ fn a_prefix_that_begins_with_a_hyphen_given_to_a_client() {
     };
     let of = Repository {
         from: dir.display().to_string(),
-        out: file.display().to_string(),
+        out: file.to_path_buf(),
     };
     work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {}).unwrap();
 

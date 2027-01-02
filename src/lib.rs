@@ -332,7 +332,7 @@ pub struct Naming {
     /// and the prefixes are of its model and of no other.
     pub offered: Indexing,
     /// The file that `offered` was read for, as it is named.
-    offered_for: Option<String>,
+    offered_for: Option<PathBuf>,
     /// The model that was named, if it is not the one that is offered.
     model: Option<String>,
     /// The prefixes that were written for another model than the one
@@ -351,8 +351,8 @@ impl Naming {
             return;
         }
         self.of.out = match (self.of.from.trim(), work::repositories()) {
-            ("", _) | (_, None) => String::new(),
-            (_, Some(dir)) => dir.join(self.of.file_name()).display().to_string(),
+            ("", _) | (_, None) => PathBuf::new(),
+            (_, Some(dir)) => dir.join(self.of.file_name()),
         };
     }
 
@@ -370,8 +370,7 @@ impl Naming {
     /// another has no projector and the prefixes written for it.
     fn fit(&mut self, settings: &Settings) {
         if self.offered_for.as_ref() != Some(&self.of.out) {
-            let file = Path::new(self.of.out.trim());
-            let file = Some(file).filter(|f| f.is_file());
+            let file = Some(self.of.out.as_path()).filter(|f| f.is_file());
             (self.offered, self.origin) = Indexing::of(
                 file.unwrap_or(Path::new("")),
                 settings.model.as_ref(),
@@ -719,7 +718,7 @@ impl App {
         self.repository = match (&repository, &target) {
             (Some(of), Some(target)) => Some(Repository {
                 from: of.url.clone(),
-                out: work::file_of(target).display().to_string(),
+                out: work::file_of(target),
             }),
             _ => None,
         };
@@ -1069,10 +1068,7 @@ impl App {
         self.progress = None;
         // one that the popup asked for is of another source until its
         // file is there, and what is said of the one in use stays
-        let of_target = |of: &Repository| {
-            self.target()
-                .is_some_and(|t| same_index(t, Path::new(of.out.trim())))
-        };
+        let of_target = |of: &Repository| self.target().is_some_and(|t| same_index(t, &of.out));
         if of.as_ref().is_none_or(of_target) {
             self.summary = None;
         }
@@ -1999,7 +1995,7 @@ impl App {
             }),
             Message::RepositoryOut(text) => self.name(|n| {
                 n.out_named = !text.trim().is_empty();
-                n.of.out = text;
+                n.of.out = text.into();
             }),
             Message::RepositoryModel(text) => self.name(|n| n.model = Some(text)),
             Message::RepositoryDocument(text) => self.name(|n| n.prefixes.0 = text),
@@ -2018,7 +2014,7 @@ impl App {
                 if let Some(path) = path {
                     self.name(|n| {
                         n.out_named = true;
-                        n.of.out = path.display().to_string();
+                        n.of.out = path;
                     });
                 }
             }

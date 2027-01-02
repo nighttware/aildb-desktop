@@ -76,7 +76,7 @@ fn danger_icon_btn<'a>(
 fn field<'a>(
     label: &'a str,
     hint: &'a str,
-    value: &'a str,
+    value: &str,
     on: impl Fn(String) -> Message + 'a,
 ) -> Column<'a, Message> {
     column![
@@ -278,7 +278,7 @@ fn section<'a>(said: &'a str, inputs: impl Into<El<'a>>) -> Column<'a, Message> 
 fn file_field<'a>(
     label: &'a str,
     hint: &'a str,
-    value: &'a str,
+    value: &str,
     on: impl Fn(String) -> Message + 'a,
     pick: Message,
     id: &'static str,
@@ -1081,7 +1081,7 @@ impl App {
             file_field(
                 "File of the index",
                 "/path/to/repository.aildb",
-                &n.of.out,
+                &n.of.out.to_string_lossy(),
                 Message::RepositoryOut,
                 Message::PickRepositoryOut,
                 "pick-repository-out",
