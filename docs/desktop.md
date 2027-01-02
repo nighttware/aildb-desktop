@@ -52,11 +52,13 @@ what is pressed or typed into: no text has one to be seen by.
 
 Under `Sources` in the sidebar are the targets: a directory, which
 `aildb index` indexes and a search finds by words, or the file of an
-index, which a search finds by a vector. Icon buttons open a folder or
-an index file through the system dialogs, or toggle an inline path
-input. Each source shows a folder or database icon, opens on click,
-pins to the top via its pin icon, and leaves the list via its close
-icon, which removes nothing from disk.
+index. The file of an index that names its model, as one that was moved
+from its directory, is searched in words too, and one of `aildb build`
+by a vector. Icon buttons open a folder or an index file through the
+system dialogs, or toggle an inline path input. Each source shows a
+folder or database icon, opens on click, pins to the top via its pin
+icon, and leaves the list via its close icon, which removes nothing from
+disk.
 
 The questions asked of a source and their results stay with it while
 the window is open: a click on another source shows those of that
@@ -165,7 +167,12 @@ text or picture query. When the directory has no projector, the
 picture button is disabled with a tooltip pointing to Index and a
 dropped picture says so. When another writer has the index,
 the search is made on the index as it was published last and the turn
-says so. For a file, a query is a vector of comma-separated numbers.
+says so. The file of an index that names its model is asked in words or
+by a picture as a directory is (`aildb search FILE --text`), and is
+never refreshed: it has no `No refresh`. Its model is where the index
+says. The numbers of a vector, as many as the index has dimensions and
+with commas between them, are still taken for a vector there. Any other
+file is asked by such a vector alone.
 The composer is a bar at the bottom of the view, in one place and as
 wide as the view, and has the focus when Search is opened. It has the
 name of the source that is asked, the question and `Search`, and under
@@ -421,6 +428,9 @@ executable of that name beside `aildb-desktop` if present, otherwise
 the name alone; when none is beside it and none is in a directory of
 `PATH`, a line above them says that a client will not find the
 command. This executable is not a server.
+For the file of an index that names its model, the lines have the
+model, its projector and the prefix of a question too, so that a client
+asks in words; for any other file it asks with a vector.
 
 While a job is running, buttons that start work are disabled.
 

@@ -26,7 +26,10 @@ use iced::widget::scrollable::AbsoluteOffset;
 use aildb::error::{Error, Result};
 use aildb::index::Progress;
 use settings::{Settings, Tab};
-use work::{Asked, Browsed, Building, Engines, Found, Indexing, Kind, Origin, Ran, Row, Shown};
+use work::{
+    Asked, Browsed, Building, Commit, Engines, Found, Indexing, Kind, Origin, Ran, Row, Shown,
+    Taken,
+};
 
 /// The version of this program, the revision of its sources, and the
 /// revision of the engine that is built into it, as `build.rs` read
@@ -369,9 +372,14 @@ pub struct App {
     thumbs: std::collections::HashMap<work::Filed, iced::widget::image::Handle>,
     thumbs_asked: std::collections::HashSet<work::Filed>,
     thumbs_of: u64,
-    /// Whether the active directory's index has a model that embeds
+    /// Whether the active source's index has a model that embeds
     /// pictures (has a projector).
     pub directory_images: bool,
+    /// Whether the source in use is asked in words: a directory, or
+    /// the file of an index that names its model.
+    pub in_words: bool,
+    /// The repository that the index of the source in use is of.
+    pub repository_of: Option<Commit>,
     /// Small thumbnails decoded for query pictures attached to the
     /// composer or shown in turns, keyed by attachment id and pruned
     /// with `thumbs`.
@@ -495,11 +503,7 @@ impl App {
             settings.model.as_ref(),
             settings.last.as_ref(),
         );
-        let directory_images = settings
-            .selected
-            .as_deref()
-            .is_some_and(|p| p.is_dir() && work::directory_images(p));
-        App {
+        let mut app = App {
             settings,
             settings_path,
             engines: Engines::default(),
@@ -541,7 +545,9 @@ impl App {
             thumbs: Default::default(),
             thumbs_asked: Default::default(),
             thumbs_of: 0,
-            directory_images,
+            directory_images: false,
+            in_words: false,
+            repository_of: None,
             query_thumbs: HashMap::new(),
             query_image_seq: 0,
             loading_query_image: None,
@@ -556,7 +562,23 @@ impl App {
             copied: None,
             status: Status::Idle,
             status_of: Tab::Search,
-        }
+        };
+        app.read_taken();
+        app
+    }
+
+    /// How the source in use is asked, read from its index.
+    fn read_taken(&mut self) {
+        let target = self.target().map(Path::to_path_buf);
+        let Taken {
+            words,
+            pictures,
+            repository,
+        } = target.as_deref().map(work::taken).unwrap_or_default();
+        let directory = target.as_deref().is_some_and(Path::is_dir);
+        self.directory_images = pictures;
+        self.in_words = directory || words;
+        self.repository_of = repository;
     }
 
     /// The status as the view in use shows it: what is under way, and
@@ -858,7 +880,7 @@ impl App {
     /// The inputs of the Index view for the target in use.
     fn read_indexing(&mut self) {
         let dir = self.target().map(Path::to_path_buf).unwrap_or_default();
-        self.directory_images = dir.is_dir() && work::directory_images(&dir);
+        self.read_taken();
         (self.indexing, self.origin) = Indexing::of(
             &dir,
             self.settings.model.as_ref(),
@@ -1018,10 +1040,7 @@ impl App {
         let engines = self.engines.clone();
         let device = self.settings.device.clone();
         job(
-            move || match target.is_dir() {
-                true => work::search_directory(&engines, &target, &asked, device.as_deref()),
-                false => work::search_file(&target, &asked),
-            },
+            move || work::search_target(&engines, &target, &asked, device.as_deref()),
             move |found| Message::Found(session, found),
         )
     }
@@ -1391,8 +1410,7 @@ impl App {
                 if self.settings.tab != Tab::Search || self.busy() {
                     return Task::none();
                 }
-                let is_dir = self.target().is_some_and(Path::is_dir);
-                if !is_dir {
+                if !self.in_words {
                     self.status =
                         Status::Failed("open an indexed directory to search by picture".into());
                     return Task::none();
@@ -1452,9 +1470,9 @@ impl App {
                     self.status = Status::Idle;
                     return self.show_last_turn();
                 }
-                // of a directory alone: the file of an index is
-                // searched with its vectors, and no device is asked
-                let fitted = target.is_dir() && self.settings.device.is_some();
+                // of a source that is asked in words: any other file
+                // is searched with a vector, and no device is asked
+                let fitted = self.in_words && self.settings.device.is_some();
                 if fitted {
                     self.fit_device();
                 }
@@ -1544,9 +1562,7 @@ impl App {
                 let refreshed = refreshed(&source, &found);
                 if refreshed {
                     self.report_let_go(&found);
-                    self.directory_images = self
-                        .target()
-                        .is_some_and(|t| t.is_dir() && work::directory_images(t));
+                    self.directory_images = self.target().is_some_and(work::directory_images);
                 }
                 match found {
                     Ok(found) => {

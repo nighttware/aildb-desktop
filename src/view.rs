@@ -1519,12 +1519,17 @@ impl App {
             );
         }
 
-        let (said, description) = match directory {
-            true => (
+        let (said, description) = match (directory, self.in_words) {
+            (true, _) => (
                 format!("Search {name}"),
                 "Ask in natural language to retrieve matching passages from this directory.",
             ),
-            false => (
+            (false, true) => (
+                format!("Search {name}"),
+                "Ask in natural language to retrieve matching passages from this index, which is \
+                 searched as it is.",
+            ),
+            (false, false) => (
                 format!("Query {name}"),
                 "Enter comma-separated vector coordinates to search this index file.",
             ),
@@ -1550,13 +1555,13 @@ impl App {
     fn view_composer(&self) -> El<'_> {
         let directory = self.target().is_some_and(|t| t.is_dir());
         let placeholder = match self.target() {
-            Some(t) if t.is_dir() && self.asked.image.is_some() => {
+            Some(_) if self.in_words && self.asked.image.is_some() => {
                 "Press Enter or Search to match this picture, or type words instead..."
             }
-            Some(t) if t.is_dir() && self.directory_images => {
+            Some(_) if self.in_words && self.directory_images => {
                 "Ask in words, or pick or drop a picture..."
             }
-            Some(t) if t.is_dir() => "Ask in words...",
+            Some(_) if self.in_words => "Ask in words...",
             Some(_) => "Enter vector values, separated by commas...",
             None => "Paste a folder or index path...",
         };
@@ -1624,7 +1629,7 @@ impl App {
         .spacing(4)
         .align_y(Alignment::Center);
 
-        if directory {
+        if self.in_words {
             let enabled = self.directory_images && !self.busy();
             let tip = match self.directory_images {
                 true => "Search by picture (PNG or JPEG)",

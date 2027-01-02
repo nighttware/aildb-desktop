@@ -395,3 +395,8 @@ the executable of aildb, and holds here. It waits for review.
   process that watches the window. The installer of 0.3.1 was tried in
   that machine of Windows 10 by a person on 2026-12-30, and it works.
   Waits for review.
+- **A file is asked as its index says** (2027-01-01). An index that
+  names its model is asked in words wherever it lies, and a question
+  that is as many numbers as its dimension is still a vector, which was
+  all that a file took before. Rejected: a switch between the two.
+  Waits for review.

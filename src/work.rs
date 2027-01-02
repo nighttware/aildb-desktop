@@ -1220,17 +1220,57 @@ pub fn indexed(dir: &Path) -> bool {
     index::index_path(dir).is_file()
 }
 
-/// Whether the index of `dir` was built with a model that embeds
-/// pictures (has a projector).
-pub fn directory_images(dir: &Path) -> bool {
-    let path = index::index_path(dir);
+/// How the index of a source is asked, and what it is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// Whether it is asked in words: it names the model that embedded
+    /// its files, as every index of a directory or of a repository
+    /// does. An index of `aildb build` names none, and is asked with
+    /// the numbers of a vector.
+    pub words: bool,
+    /// Whether that model embeds pictures too.
+    pub pictures: bool,
+    /// The repository it is of, if it is of one.
+    pub repository: Option<Commit>,
+}
+
+/// A commit of a repository that an index is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Commit {
+    /// The address, with nothing that opens it, or the path.
+    pub url: String,
+    /// The commit, empty while no run has come to its end.
+    pub commit: String,
+}
+
+/// How the index of a source is asked; nothing of it for a source
+/// that has none or whose index cannot be read, which a search says.
+pub fn taken(target: &Path) -> Taken {
+    let path = file_of(target);
     let Ok(index) = Index::open(&path) else {
-        return false;
+        return Taken::default();
     };
-    let Some(raw) = index.root().sections.get(index::state::CONFIG) else {
-        return false;
+    let sections = &index.root().sections;
+    let Ok((config, _)) = index::state(sections, &path) else {
+        return Taken::default();
     };
-    index::state::Config::decode(raw).is_ok_and(|c| c.images())
+    Taken {
+        words: true,
+        pictures: config.images(),
+        repository: index::repository::origin(sections)
+            .ok()
+            .flatten()
+            .map(|o| Commit {
+                url: o.url,
+                commit: o.commit,
+            }),
+    }
+}
+
+/// Whether the index of `target` was built with a model that embeds
+/// pictures (has a projector).
+pub fn directory_images(target: &Path) -> bool {
+    taken(target).pictures
 }
 
 /// Read a query picture once (up to `MAX_PICTURE` bytes) and decode
@@ -1258,10 +1298,40 @@ fn engine_on(device: Option<&str>) -> embed::Options {
     }
 }
 
-/// A search of an indexed directory for words or for a picture, with
-/// the engine on `device`, or on the one llama.cpp chooses. The index
-/// is refreshed first unless `asked.stale`; the model stays loaded in
-/// `engines`. A refresh that finds another program writing the index
+/// A search of a source as its index is asked: a directory, and the
+/// file of an index that names its model, for words or for a picture,
+/// and any other file for a vector. The numbers of a vector are taken
+/// for one by a file of either kind, where they are as many as its
+/// vectors have.
+pub fn search_target(
+    engines: &Engines,
+    target: &Path,
+    asked: &Asked,
+    device: Option<&str>,
+) -> Result<Found, String> {
+    let words = target.is_dir()
+        || (taken(target).words && (asked.image.is_some() || !is_vector(target, &asked.query)));
+    match words {
+        true => search_directory(engines, target, asked, device),
+        false => search_file(target, asked),
+    }
+}
+
+/// Whether a question is a vector of the index at `file`: numbers
+/// with commas between them, as many as its dimension.
+fn is_vector(file: &Path, query: &str) -> bool {
+    let numbers = query.split(',').map(|t| t.trim().parse::<f32>());
+    Index::open(file).is_ok_and(|i| {
+        let dimension = i.header().dimension as usize;
+        dimension > 1 && numbers.clone().count() == dimension && numbers.clone().all(|n| n.is_ok())
+    })
+}
+
+/// A search of an indexed directory, or of the file of such an index,
+/// for words or for a picture, with the engine on `device`, or on the
+/// one llama.cpp chooses. The index is refreshed first unless
+/// `asked.stale`, and the file of one never: it has no directory here
+/// to be read again. The model stays loaded in `engines`. A refresh that finds another program writing the index
 /// is left out, and what is found says so: it is of the index as that
 /// program published it last.
 pub fn search_directory(
@@ -1318,7 +1388,10 @@ pub fn search_directory_with(
         let mut wrote = false;
         let mut images_skipped = 0;
         let mut speech_skipped = 0;
-        let refresh = if asked.stale {
+        let refresh = if !dir.is_dir() {
+            texts.reload(dir, &options)?;
+            Refresh::Done
+        } else if asked.stale {
             texts.reload(dir, &options)?;
             Refresh::LeftOut
         } else {
@@ -2104,6 +2177,16 @@ fn checked(index: &Index, path: &Path) -> Result<Vec<(String, String)>, Error> {
         true => "none".to_string(),
         false => format!("{prefix:?}"),
     };
+    if let Some(of) = index::repository::origin(&index.root().sections)? {
+        report.push(("Repository", of.url));
+        report.push((
+            "Commit",
+            match of.commit.is_empty() {
+                true => "none whole: a run was stopped".to_string(),
+                false => of.commit,
+            },
+        ));
+    }
     if let Some(c) = &config {
         report.push(("Model", c.model.clone()));
         report.push(("Before a document", quoted(&c.document_prefix)));
@@ -2326,29 +2409,60 @@ pub fn shell_argument(text: &str, windows: bool) -> String {
     }
 }
 
+/// What `aildb mcp` is given for a target: the directory, or the file
+/// of an index, with the model, the projector and the prefix of a
+/// question that the index names, if it names a model: a client then
+/// asks in words, and otherwise with a vector.
+pub fn served(target: &Path) -> Vec<String> {
+    let path = target.display().to_string();
+    if target.is_dir() {
+        return vec!["mcp".into(), "-d".into(), path];
+    }
+    let mut args: Vec<String> = vec!["mcp".into(), "-s".into(), path];
+    let config = Index::open(target)
+        .ok()
+        .and_then(|i| index::state(&i.root().sections, target).ok())
+        .map(|(config, _)| config);
+    if let Some(c) = config {
+        args.extend(["-m".to_string(), c.model]);
+        if !c.projector.is_empty() {
+            args.extend(["--projector".to_string(), c.projector]);
+        }
+        if !c.query_prefix.is_empty() {
+            args.extend(["--query-prefix".to_string(), c.query_prefix]);
+        }
+    }
+    args
+}
+
 /// How the MCP server of a target is added to a client: a title and
 /// the text to copy, for each client.
 pub fn export(target: &Path, executable: &Path) -> Vec<(&'static str, String)> {
     let exe = executable.display().to_string();
-    let path = target.display().to_string();
-    let flag = if target.is_dir() { "-d" } else { "-s" };
+    let args = served(target);
     let quoted = |s: &str| serde_json::Value::from(s).to_string();
     vec![
         (
             // a line for a shell, which is not read as JSON is
             "Claude Code",
             format!(
-                "claude mcp add aildb -- {} mcp {flag} {}",
+                "claude mcp add aildb -- {} {}",
                 shell_argument(&exe, cfg!(windows)),
-                shell_argument(&path, cfg!(windows))
+                args.iter()
+                    .map(|a| shell_argument(a, cfg!(windows)))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
         ),
         (
             "Codex (~/.codex/config.toml)",
             format!(
-                "[mcp_servers.aildb]\ncommand = {}\nargs = [\"mcp\", \"{flag}\", {}]",
+                "[mcp_servers.aildb]\ncommand = {}\nargs = [{}]",
                 quoted(&exe),
-                quoted(&path)
+                args.iter()
+                    .map(|a| quoted(a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
         ),
         (
@@ -2357,7 +2471,7 @@ pub fn export(target: &Path, executable: &Path) -> Vec<(&'static str, String)> {
                 "{:#}",
                 serde_json::json!({
                     "mcpServers": {
-                        "aildb": {"command": exe, "args": ["mcp", flag, path]}
+                        "aildb": {"command": exe, "args": args}
                     }
                 })
             ),

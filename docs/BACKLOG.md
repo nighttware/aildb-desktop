@@ -697,3 +697,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The engine of aildb 0.5.0, at its tag `v0.5.0` (2027-01-01): the
   previews read a file that the index has compressed, and `NOTICE` has
   the licence of Zstandard (`src/work.rs`).
+- [x] The file of an index that names its model is searched in words
+  and by a picture, and the lines of MCP name its model (2027-01-01;
+  `docs/desktop.md`, `tests/repository.rs`).

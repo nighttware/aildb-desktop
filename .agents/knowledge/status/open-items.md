@@ -100,3 +100,4 @@ in `docs/TODO.md`.
 - [ ] 2026-12-30 — The steps of the installer as a list at the left, the variants as lines with a circle, and no card ([page](../architecture/installer.md))
 - [ ] 2026-12-30 — On Windows the processor draws where there is no card, one second start where the card fails within ten seconds, and a message where the window does not open ([page](../architecture/window.md))
 - [ ] 2026-12-30 — The runtime of Visual C++ linked into the executables of Windows ([page](../architecture/installer.md))
+- [ ] 2027-01-01 — The file of an index that names its model asked in words, and numbers as many as its dimension taken for a vector; the model, the projector and the prefix in the lines of MCP for such a file ([page](../architecture/window.md)). Chosen by the agent, to be reviewed
