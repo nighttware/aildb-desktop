@@ -735,6 +735,16 @@ impl App {
         }
     }
 
+    /// Whether the file of a record of the source in use can be opened:
+    /// it is in the directory that the index is of. The index of a
+    /// repository is of a copy that is gone, wherever it lies, and a
+    /// file of the same path beside it is another.
+    pub fn opens(&self, row: &Row) -> bool {
+        row.path().is_some()
+            && self.repository_of.is_none()
+            && self.target().is_some_and(Path::is_dir)
+    }
+
     /// The status as the view in use shows it: what is under way, and
     /// what ended in this view.
     pub fn shown_status(&self) -> &Status {
@@ -1890,6 +1900,7 @@ impl App {
             }
             Message::OpenFile => {
                 if let (Some(dir), Some(row)) = (self.target(), self.selected_row())
+                    && self.opens(row)
                     && let Err(e) = work::open_file(dir, row)
                 {
                     self.status = Status::Failed(e);

@@ -242,6 +242,25 @@ fn an_index_of_a_repository_in_a_directory_that_is_open() {
     let of = app.repository.clone().unwrap();
     assert_eq!(Path::new(&of.out), work::file_of(&folder));
 
+    // a file of the directory is not the one of the repository that has
+    // its path, and is not opened in its place
+    std::fs::write(folder.join("read.md"), "another\n").unwrap();
+    search(&mut app, "zebra stripes");
+    send(&mut app, [Message::SelectResult(0, 0)]);
+    let row = app.selected_row().unwrap().clone();
+    assert_eq!(row.path(), Some("read.md"));
+    assert!(!app.opens(&row));
+    let plain = top.path().join("plain");
+    std::fs::create_dir(&plain).unwrap();
+    std::fs::write(plain.join("read.md"), "zebra stripes\n").unwrap();
+    indexed(&plain);
+    send(&mut app, [Message::Open(plain.clone())]);
+    assert!(app.opens(&row), "the file of a directory is its own");
+    send(
+        &mut app,
+        [Message::Remove(plain), Message::Open(folder.clone())],
+    );
+
     // from Search and from the Index view
     for (begin, file) in [
         (Message::IndexAgain, "two.md"),
