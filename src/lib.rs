@@ -319,12 +319,17 @@ const REPOSITORY: &str = "repository-from";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Naming {
     pub of: Repository,
-    /// What it is made with.
+    /// What it is made with: what is offered, or another model with the
+    /// prefixes that were written for it.
     pub asked: Indexing,
     /// Where the model that is offered comes from.
     pub origin: Origin,
-    /// The file of that model.
-    pub offered: String,
+    /// What is offered: that model, with its projector and its
+    /// prefixes, which are of no other.
+    pub offered: Indexing,
+    /// The prefixes that were written for another model than the one
+    /// that is offered.
+    prefixes: (String, String),
     /// Whether the file of the index was named by who uses the window,
     /// and does not follow the address.
     pub out_named: bool,
@@ -346,7 +351,22 @@ impl Naming {
     /// Whether the model is another than the one that is offered, whose
     /// prefixes are known.
     pub fn other_model(&self) -> bool {
-        self.offered.is_empty() || self.asked.model != self.offered
+        self.offered.model.is_empty() || self.asked.model.trim() != self.offered.model
+    }
+
+    /// The projector and the prefixes of the model that is named now.
+    /// Those of the one that is offered come back with it, and another
+    /// has no projector and the prefixes that were written for it.
+    fn fit_model(&mut self) {
+        let model = std::mem::take(&mut self.asked.model);
+        self.asked = Indexing {
+            model,
+            ..self.offered.clone()
+        };
+        if self.other_model() {
+            self.asked.projector.clear();
+            (self.asked.document_prefix, self.asked.query_prefix) = self.prefixes.clone();
+        }
     }
 }
 
@@ -970,6 +990,7 @@ impl App {
             && let Some(n) = &mut self.naming
         {
             write(n);
+            n.fit_model();
         }
     }
 
@@ -1890,9 +1911,10 @@ impl App {
                 );
                 self.naming = Some(Naming {
                     of: Repository::default(),
-                    offered: asked.model.clone(),
+                    offered: asked.clone(),
                     asked,
                     origin,
+                    prefixes: Default::default(),
                     out_named: false,
                 });
                 // what failed before is not of it
@@ -1916,8 +1938,8 @@ impl App {
                 n.of.out = text;
             }),
             Message::RepositoryModel(text) => self.name(|n| n.asked.model = text),
-            Message::RepositoryDocument(text) => self.name(|n| n.asked.document_prefix = text),
-            Message::RepositoryQuery(text) => self.name(|n| n.asked.query_prefix = text),
+            Message::RepositoryDocument(text) => self.name(|n| n.prefixes.0 = text),
+            Message::RepositoryQuery(text) => self.name(|n| n.prefixes.1 = text),
             Message::PickRepositoryOut => {
                 let name = self.naming.as_ref().map(|n| n.of.file_name());
                 return Task::perform(

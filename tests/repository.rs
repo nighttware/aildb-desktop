@@ -9,7 +9,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use aildb_desktop::settings::{Settings, Tab};
+use aildb_desktop::settings::{Model, Settings, Tab};
 use aildb_desktop::work::{self, Indexing, Origin, Repository, Stop};
 use aildb_desktop::{App, Message, Status, TurnOutcome};
 use common::{alone, git, no_tree_above, repository};
@@ -212,7 +212,7 @@ fn a_repository_indexed_searched_and_refreshed() {
     send(&mut app, [Message::OpenRepository]);
     let asked = app.naming.clone().unwrap();
     assert_eq!(
-        (asked.offered.as_str(), asked.origin.clone()),
+        (asked.offered.model.as_str(), asked.origin.clone()),
         ("fake:32", Origin::Last)
     );
     assert!(!asked.other_model());
@@ -225,6 +225,97 @@ fn a_repository_indexed_searched_and_refreshed() {
     let app = App::new(Some(settings));
     assert!(app.in_words && app.repository.is_some());
     assert_eq!(app.indexing.model, "fake:32");
+}
+
+/// What the index at `file` was made with.
+fn made_with(file: &Path) -> Indexing {
+    let (made, origin) = Indexing::of(file, None, None);
+    assert_eq!(origin, Origin::Index);
+    made
+}
+
+#[test]
+fn a_model_in_the_popup_has_its_own_projector_and_prefixes() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let projector = top.path().join("projector.gguf");
+    std::fs::write(&projector, b"GGUF").unwrap();
+    let mut app = App::new(None);
+    app.settings.model = Some(Model {
+        file: "fake:32".into(),
+        document_prefix: "passage: ".into(),
+        query_prefix: "question: ".into(),
+        projector: projector.display().to_string(),
+        ..Default::default()
+    });
+    let parts = |app: &App| {
+        let asked = app.naming.clone().unwrap().asked;
+        [asked.projector, asked.document_prefix, asked.query_prefix]
+    };
+    let offered = [
+        projector.display().to_string(),
+        "passage: ".to_string(),
+        "question: ".to_string(),
+    ];
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom(dir.display().to_string()),
+        ],
+    );
+    assert_eq!(parts(&app), offered);
+
+    // another one, typed or picked, has what is written for it, and the
+    // one that is offered what it came with
+    let other = ["", "text: ", "ask: "].map(String::from);
+    send(&mut app, [Message::RepositoryModel("fake:16".into())]);
+    assert_eq!(parts(&app), ["", "", ""]);
+    send(
+        &mut app,
+        [
+            Message::RepositoryDocument("text: ".into()),
+            Message::RepositoryQuery("ask: ".into()),
+        ],
+    );
+    assert_eq!(parts(&app), other);
+    send(
+        &mut app,
+        [Message::PickedRepositoryModel(Some("fake:32".into()))],
+    );
+    assert!(!app.naming.as_ref().unwrap().other_model());
+    assert_eq!(parts(&app), offered);
+    send(
+        &mut app,
+        [Message::PickedRepositoryModel(Some("fake:16".into()))],
+    );
+    assert_eq!(parts(&app), other);
+
+    // and the index is made with just that
+    for (model, file, has) in [
+        ("fake:16", "text.aildb", &other),
+        ("fake:32", "offered.aildb", &offered),
+    ] {
+        let out = top.path().join(file);
+        send(
+            &mut app,
+            [
+                Message::OpenRepository,
+                Message::RepositoryFrom(dir.display().to_string()),
+                Message::PickedRepositoryOut(Some(out.clone())),
+                Message::RepositoryModel(model.into()),
+                Message::RepositoryDocument("text: ".into()),
+                Message::RepositoryQuery("ask: ".into()),
+            ],
+        );
+        run(&mut app).unwrap();
+        let made = made_with(&out);
+        assert_eq!(made.model, model);
+        assert_eq!(
+            [made.projector, made.document_prefix, made.query_prefix],
+            *has
+        );
+    }
 }
 
 /// On Linux alone, where the test can name the directory.

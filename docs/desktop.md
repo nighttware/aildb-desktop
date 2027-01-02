@@ -411,8 +411,9 @@ Support/aildb/repositories` on macOS,
 `repository` where the address says no name after its host. One that is
 there and is not an index of this repository is not written. The model
 that the installer wrote, or that of the last index, is offered with its
-prefixes, and another has the inputs for its own; the rest is as a new
-index of a directory has it. Git has to be installed. It fetches the
+projector and its prefixes. Another has no projector and the inputs for
+prefixes of its own, and the one that is offered has its own again when
+it is named again; the rest is as a new index of a directory has it. Git has to be installed. It fetches the
 last commit to a copy that is removed when the run ends. The popup stays
 while the run goes, says how far it is and stops it: **Stop** is heeded
 once the copy is there, and nothing is counted until then. Where the run
