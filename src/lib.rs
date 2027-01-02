@@ -500,6 +500,10 @@ pub struct App {
     /// Whether the source in use is asked in words: a directory, or
     /// the file of an index that names its model.
     pub in_words: bool,
+    /// What `aildb mcp` is given for the source in use, as its index was
+    /// when the window read it last: the lines that the MCP view shows
+    /// are those it copies, and to draw them reads no file.
+    served: Vec<String>,
     /// The repository that the index of the source in use is of.
     pub repository_of: Option<Commit>,
     /// What a run of the Index view reads, where the index of the source
@@ -674,6 +678,7 @@ impl App {
             thumbs_of: 0,
             directory_images: false,
             in_words: false,
+            served: Vec::new(),
             repository_of: None,
             repository: None,
             naming: None,
@@ -703,8 +708,10 @@ impl App {
             words,
             pictures,
             repository,
+            served,
         } = target.as_deref().map(work::taken).unwrap_or_default();
         let directory = target.as_deref().is_some_and(Path::is_dir);
+        self.serve(served);
         self.directory_images = pictures;
         self.in_words = directory || words;
         // also where it lies in a directory as its own, which is open:
@@ -717,6 +724,15 @@ impl App {
             _ => None,
         };
         self.repository_of = repository;
+    }
+
+    /// The lines of the MCP view made of `served`. One that was copied is
+    /// not said to be, once it is another.
+    fn serve(&mut self, served: Vec<String>) {
+        if self.served != served {
+            self.served = served;
+            self.copied = None;
+        }
     }
 
     /// The status as the view in use shows it: what is under way, and
@@ -1423,6 +1439,11 @@ impl App {
                         return self.browse();
                     }
                     Tab::Index => self.load_devices(),
+                    // another program may have written the index since
+                    Tab::Mcp => {
+                        let served = self.target().map(work::served);
+                        self.serve(served.unwrap_or_default());
+                    }
                     Tab::Search => return self.back_to_search(),
                     _ => {}
                 }
@@ -2326,7 +2347,7 @@ impl App {
     /// How the MCP server of the target is added to each client.
     pub fn exports(&self) -> Vec<(&'static str, String)> {
         match self.target() {
-            Some(t) => work::export(t, &work::engine()),
+            Some(_) => work::export_of(&self.served, &work::engine()),
             None => Vec::new(),
         }
     }

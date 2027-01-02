@@ -1246,6 +1246,8 @@ pub struct Taken {
     pub pictures: bool,
     /// The repository it is of, if it is of one.
     pub repository: Option<Commit>,
+    /// What `aildb mcp` is given for it (`served`).
+    pub served: Vec<String>,
 }
 
 /// A commit of a repository that an index is of.
@@ -1257,18 +1259,24 @@ pub struct Commit {
     pub commit: String,
 }
 
-/// How the index of a source is asked; nothing of it for a source
-/// that has none or whose index cannot be read, which a search says.
+/// How the index of a source is asked; nothing of it but its path for
+/// a source that has none or whose index cannot be read, which a search
+/// says.
 pub fn taken(target: &Path) -> Taken {
     let path = file_of(target);
+    let unread = || Taken {
+        served: served_with(target, None),
+        ..Taken::default()
+    };
     let Ok(index) = Index::open(&path) else {
-        return Taken::default();
+        return unread();
     };
     let sections = &index.root().sections;
     let Ok((config, _)) = index::state(sections, &path) else {
-        return Taken::default();
+        return unread();
     };
     Taken {
+        served: served_with(target, Some(&config)),
         words: true,
         pictures: config.images(),
         repository: index::repository::origin(sections)
@@ -2650,19 +2658,19 @@ pub fn shell_argument(text: &str, windows: bool) -> String {
 /// question that the index names, if it names a model: a client then
 /// asks in words, and otherwise with a vector.
 pub fn served(target: &Path) -> Vec<String> {
+    taken(target).served
+}
+
+fn served_with(target: &Path, config: Option<&index::state::Config>) -> Vec<String> {
     let path = target.display().to_string();
     if target.is_dir() {
         return vec!["mcp".into(), "-d".into(), path];
     }
     let mut args: Vec<String> = vec!["mcp".into(), "-s".into(), path];
-    let config = Index::open(target)
-        .ok()
-        .and_then(|i| index::state(&i.root().sections, target).ok())
-        .map(|(config, _)| config);
     if let Some(c) = config {
-        args.extend(["-m".to_string(), c.model]);
+        args.extend(["-m".to_string(), c.model.clone()]);
         if !c.projector.is_empty() {
-            args.extend(["--projector".to_string(), c.projector]);
+            args.extend(["--projector".to_string(), c.projector.clone()]);
         }
         if !c.query_prefix.is_empty() {
             // one argument: a prefix that begins with a hyphen is read
@@ -2676,8 +2684,12 @@ pub fn served(target: &Path) -> Vec<String> {
 /// How the MCP server of a target is added to a client: a title and
 /// the text to copy, for each client.
 pub fn export(target: &Path, executable: &Path) -> Vec<(&'static str, String)> {
+    export_of(&served(target), executable)
+}
+
+/// The same for what `served` gave, which reads no file.
+pub fn export_of(args: &[String], executable: &Path) -> Vec<(&'static str, String)> {
     let exe = executable.display().to_string();
-    let args = served(target);
     let quoted = |s: &str| serde_json::Value::from(s).to_string();
     vec![
         (

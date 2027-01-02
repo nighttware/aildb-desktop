@@ -682,6 +682,48 @@ fn a_prefix_that_begins_with_a_hyphen_given_to_a_client() {
     assert_eq!(json["mcpServers"]["aildb"]["args"][5], whole);
 }
 
+#[test]
+fn the_lines_of_mcp_are_read_once_for_an_index() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("books.aildb");
+    made_otherwise(&dir, &file);
+    let mut app = App::new(None);
+    send(
+        &mut app,
+        [Message::Open(file.clone()), Message::Tab(Tab::Mcp)],
+    );
+    let first = app.exports();
+    assert!(first[1].1.contains("--query-prefix=mine: "));
+    send(&mut app, [Message::Copy(0)]);
+    assert_eq!(app.copied, Some(0));
+
+    // the file is not read to draw them or to copy one: they are the
+    // same with no index there
+    let aside = top.path().join("aside");
+    std::fs::rename(&file, &aside).unwrap();
+    for _ in 0..3 {
+        drop(app.view());
+    }
+    send(&mut app, [Message::Copy(1)]);
+    assert_eq!((app.exports(), app.copied), (first.clone(), Some(1)));
+    std::fs::rename(&aside, &file).unwrap();
+
+    // a run that changes the prefix changes them, and none of these was
+    // copied
+    send(&mut app, [Message::QueryPrefix("other: ".into())]);
+    assert_eq!(app.exports(), first);
+    run(&mut app).unwrap();
+    assert!(app.exports()[1].1.contains("--query-prefix=other: "));
+    assert_eq!(app.copied, None);
+
+    // and what another program wrote is read as the view is opened
+    std::fs::remove_file(&file).unwrap();
+    made_otherwise(&dir, &file);
+    send(&mut app, [Message::Tab(Tab::Mcp)]);
+    assert_eq!(app.exports(), first);
+}
+
 /// The files below `dir`, each with its bytes, but for those of an
 /// index.
 fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
