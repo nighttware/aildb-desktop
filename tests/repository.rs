@@ -622,13 +622,13 @@ fn a_model_in_the_popup_has_its_own_projector_and_prefixes() {
     }
 }
 
-/// On Linux alone, where the test can name the directory.
-#[cfg(target_os = "linux")]
 #[test]
 fn a_repository_whose_file_is_not_named() {
     let top = tempfile::tempdir().unwrap();
     let name = "a_repository_whose_file_is_not_named";
-    if !alone(name, &[("XDG_DATA_HOME", top.path())]) {
+    // each system names the directory by one of these
+    let data = ["XDG_DATA_HOME", "HOME", "LOCALAPPDATA"].map(|v| (v, top.path()));
+    if !alone(name, &data) {
         return;
     }
     let data = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
@@ -641,7 +641,12 @@ fn a_repository_whose_file_is_not_named() {
     send(&mut app, asked.clone());
     send(&mut app, [Message::RepositoryModel("fake:32".into())]);
     let (_, file) = run(&mut app).unwrap().repository.unwrap();
-    assert_eq!(file, data.join("aildb/repositories/books.aildb"));
+    let below = match std::env::consts::OS {
+        "windows" => "Programs/aildb/repositories/books.aildb",
+        "macos" => "Library/Application Support/aildb/repositories/books.aildb",
+        _ => "aildb/repositories/books.aildb",
+    };
+    assert_eq!(file, data.join(below));
     assert_eq!(app.target(), Some(file.as_path()));
 
     // the address alone finds the same file again, and what it has
