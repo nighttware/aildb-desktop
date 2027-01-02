@@ -329,12 +329,68 @@ fn a_run_of_the_popup_stopped_before_it_published() {
     assert!(ended.as_ref().unwrap().summary.stopped);
     let run = app.run;
     send(&mut app, [Message::Indexed(run, ended)]);
-    let why = "The run was stopped before it wrote the index.";
+    let why = "The run was stopped before it wrote anything.";
     assert_eq!(app.status, Status::Done(why.into()));
     assert!(app.naming.is_some() && !app.busy());
     send(&mut app, [Message::CloseRepository]);
     assert_eq!((app.target(), &app.summary), (Some(&*project), &said));
     assert_eq!((&app.status, app.settings.tab), (&Status::Idle, Tab::Index));
+
+    // the same where the file is an index already, which is as it was,
+    // whether it is of the source in use or of none
+    let file = top.path().join("had.aildb");
+    made_otherwise(&dir, &file);
+    std::fs::write(dir.join("a.md"), "whale\n").unwrap();
+    // files of 600 chunks each: a part of a run is one of them
+    for name in ["b.txt", "c.txt", "d.txt"] {
+        let lines: String = (0..12000).map(|i| format!("{name} {i}\n")).collect();
+        std::fs::write(dir.join(name), lines).unwrap();
+    }
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "two"]);
+    let bytes = std::fs::read(&file).unwrap();
+    let asked = [
+        Message::OpenRepository,
+        Message::RepositoryFrom(dir.display().to_string()),
+        Message::PickedRepositoryOut(Some(file.clone())),
+        Message::RunRepository,
+    ];
+    for source in [&project, &file] {
+        send(&mut app, [Message::Open(source.clone())]);
+        app.summary = said.clone();
+        send(&mut app, asked.clone());
+        send(&mut app, [Message::StopIndex]);
+        let n = app.naming.clone().unwrap();
+        let stop = app.stop.clone().unwrap();
+        let ended = work::index_repository(&n.of, &n.asked, None, &stop, &mut |_| {});
+        assert!(ended.as_ref().unwrap().nothing);
+        assert!(std::fs::read(&file).unwrap() == bytes);
+        let run = app.run;
+        send(&mut app, [Message::Indexed(run, ended)]);
+        assert_eq!(app.status, Status::Done(why.into()));
+        assert!(app.naming.is_some());
+        assert_eq!((app.target(), &app.summary), (Some(&**source), &said));
+        send(&mut app, [Message::CloseRepository]);
+    }
+
+    // one that was stopped after a part of it was published is the
+    // source in use, and says so
+    send(&mut app, [Message::Open(project.clone())]);
+    send(&mut app, asked);
+    let n = app.naming.clone().unwrap();
+    let stop = app.stop.clone().unwrap();
+    let ended = work::index_repository(&n.of, &n.asked, None, &stop, &mut |p| {
+        if p.files_done > 0 {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    let ran = ended.clone().unwrap();
+    assert!(ran.summary.stopped && !ran.nothing, "{ran:?}");
+    assert!(std::fs::read(&file).unwrap() != bytes);
+    let run = app.run;
+    send(&mut app, [Message::Indexed(run, ended)]);
+    assert_eq!((app.target(), &app.naming), (Some(&*file), &None));
+    assert_eq!(app.summary, Some(ran));
 }
 
 /// What the index at `file` was made with.

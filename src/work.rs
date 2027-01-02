@@ -1969,6 +1969,9 @@ pub struct Ran {
     /// For a run on a repository, its commit and the file of the
     /// index.
     pub repository: Option<(Commit, PathBuf)>,
+    /// Whether a run on a repository that was stopped wrote nothing:
+    /// the file is what it was before, or is not there.
+    pub nothing: bool,
 }
 
 impl Ran {
@@ -2116,6 +2119,7 @@ pub fn index(
         Ok(Ran {
             summary,
             ended: now(),
+            nothing: false,
             repository: None,
         })
     };
@@ -2159,8 +2163,15 @@ pub fn index_repository(
             std::fs::create_dir_all(&dir)
                 .map_err(|e| Error::io(format!("cannot make {}", dir.display()), e))?;
         }
+        // a run that was stopped does not say whether it published
+        let had = aildb::store::Found::open(&out).ok().map(|(had, _)| had);
         let done = index::repository::run_repository(from, Some(&out), &options, progress)?;
+        let as_it_was = match had {
+            Some(had) => had.is_at(&out),
+            None => !out.exists(),
+        };
         Ok(Ran {
+            nothing: done.summary.stopped && as_it_was,
             summary: done.summary,
             ended: now(),
             repository: Some((

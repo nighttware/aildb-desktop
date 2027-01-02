@@ -313,7 +313,7 @@ pub enum Message {
 }
 
 /// What the popup says of a run that was stopped before it published.
-const STOPPED: &str = "The run was stopped before it wrote the index.";
+const STOPPED: &str = "The run was stopped before it wrote anything.";
 
 /// The input of the popup that is written into first.
 const REPOSITORY: &str = "repository-from";
@@ -1066,10 +1066,9 @@ impl App {
             None => format!("indexing {}", dir.display()),
         });
         self.progress = None;
-        // one that the popup asked for is of another source until its
-        // file is there, and what is said of the one in use stays
-        let of_target = |of: &Repository| self.target().is_some_and(|t| same_index(t, &of.out));
-        if of.as_ref().is_none_or(of_target) {
+        // what is said of the source in use stays until the popup's run
+        // has written something
+        if self.naming.is_none() {
             self.summary = None;
         }
         let device = self.settings.device.clone();
@@ -2063,6 +2062,10 @@ impl App {
                 self.progress = None;
                 self.stop = None;
                 match done {
+                    // the popup stays, with what is under it as it was
+                    Ok(ran) if ran.nothing && self.naming.is_some() => {
+                        self.status = Status::Done(STOPPED.into());
+                    }
                     Ok(ran) => {
                         let said = match (ran.summary.stopped, &ran.repository) {
                             (true, _) => "the run was stopped: the index is what it published",
@@ -2077,10 +2080,6 @@ impl App {
                         let mut shown = Task::none();
                         if let Some(file) = file {
                             if !file.is_file() {
-                                if self.naming.is_some() {
-                                    self.status = Status::Done(STOPPED.into());
-                                    return Task::none();
-                                }
                                 self.status = Status::Done(said.into());
                                 self.summary = Some(ran);
                                 return Task::none();
@@ -2122,7 +2121,16 @@ impl App {
                         let again = self.browser_again().unwrap_or_else(Task::none);
                         return Task::batch([shown, again]);
                     }
-                    Err(e) => self.status = Status::Failed(e),
+                    Err(e) => {
+                        // one of the index in use may have written a part
+                        // of it before it failed
+                        let of_target =
+                            |n: &Naming| self.target().is_some_and(|t| same_index(t, &n.of.out));
+                        if self.naming.as_ref().is_some_and(of_target) {
+                            self.summary = None;
+                        }
+                        self.status = Status::Failed(e);
+                    }
                 }
             }
             Message::PickRestore => {

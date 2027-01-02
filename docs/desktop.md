@@ -419,8 +419,9 @@ and nothing of it changes but the model that is named. Git has to be installed. 
 last commit to a copy that is removed when the run ends. The popup stays
 while the run goes, says how far it is and stops it: **Stop** is heeded
 once the copy is there, and nothing is counted until then. One that was
-stopped before it wrote the index is said so in the popup, and what the
-Index view says of the last run of the source in use stays. Where the run
+stopped before it wrote anything, to a new file or to an index that was
+there, is said so in the popup, and the source in use and what the
+Index view says of its last run stay. Where the run
 fails the popup says why and keeps what was written into it; `Escape`
 and `Cancel` put it away when none goes. The file is the source in use
 after the run. It opens on this view with the address, the commit and

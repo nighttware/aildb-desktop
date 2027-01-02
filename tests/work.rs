@@ -175,6 +175,7 @@ fn numbers_as_a_person_reads_them() {
 #[test]
 fn a_run_in_sentences() {
     let ran = Ran {
+        nothing: false,
         repository: None,
         summary: Summary {
             files: 3,
@@ -208,6 +209,7 @@ fn a_run_in_sentences() {
         ]
     );
     let again = Ran {
+        nothing: false,
         repository: None,
         summary: Summary {
             files: 3,
@@ -229,6 +231,7 @@ fn a_run_in_sentences() {
         ]
     );
     let anew = Ran {
+        nothing: false,
         repository: None,
         summary: Summary {
             files: 2,

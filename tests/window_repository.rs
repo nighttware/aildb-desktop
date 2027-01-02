@@ -119,6 +119,7 @@ fn a_repository_by_its_popup_and_its_files_restored() {
     drop(app.update(Message::RunRepository));
     let stopped = work::Ran {
         repository: Some((work::Commit::default(), top.path().join("none.aildb"))),
+        nothing: true,
         ..Default::default()
     };
     drop(app.update(Message::Indexed(app.run, Ok(stopped))));
