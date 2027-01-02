@@ -27,6 +27,7 @@ fn run(app: &mut App) -> Result<work::Ran, String> {
     let (of, asked) = match app.naming.clone() {
         Some(n) => {
             send(app, [Message::RunRepository]);
+            let n = app.naming.clone().unwrap_or(n);
             (n.of, n.asked)
         }
         None => {
@@ -234,6 +235,96 @@ fn made_with(file: &Path) -> Indexing {
     made
 }
 
+/// The index of the repository `dir` at `file` made with other settings
+/// than a new one is offered.
+fn made_otherwise(dir: &Path, file: &Path) {
+    let asked = Indexing {
+        model: "fake:32".into(),
+        query_prefix: "mine: ".into(),
+        lines: "20".into(),
+        bytes: "900".into(),
+        store: false,
+        groups: false,
+        integers: true,
+        ..Default::default()
+    };
+    let of = Repository {
+        from: dir.display().to_string(),
+        out: file.display().to_string(),
+    };
+    work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {}).unwrap();
+}
+
+#[test]
+fn an_index_that_is_named_again_keeps_what_it_was_made_with() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("kept.aildb");
+    made_otherwise(&dir, &file);
+    let had = made_with(&file);
+    assert!(!had.store && !had.groups && had.integers);
+
+    // whether a model is offered for a new index or none is
+    for offered in [None, Some("fake:16")] {
+        let mut app = App::new(None);
+        app.settings.model = offered.map(|m| Model {
+            file: m.into(),
+            query_prefix: "theirs: ".into(),
+            ..Default::default()
+        });
+        send(
+            &mut app,
+            [
+                Message::OpenRepository,
+                Message::RepositoryFrom(dir.display().to_string()),
+                Message::PickedRepositoryOut(Some(file.clone())),
+            ],
+        );
+        let n = app.naming.as_ref().unwrap();
+        assert_eq!((&n.asked, &n.origin), (&had, &Origin::Index));
+        let same = run(&mut app).unwrap().summary;
+        assert!(!same.rebuilt && same.embedded == 0, "{same:?}");
+        assert_eq!(made_with(&file), had);
+    }
+
+    // a later commit has its new file alone embedded
+    std::fs::write(dir.join("whales.md"), "whale plankton\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "two"]);
+    let mut app = App::new(None);
+    let asked = [
+        Message::OpenRepository,
+        Message::RepositoryFrom(dir.display().to_string()),
+        Message::RepositoryOut(file.display().to_string()),
+    ];
+    send(&mut app, asked.clone());
+    let later = run(&mut app).unwrap().summary;
+    assert_eq!((later.rebuilt, later.added, later.embedded), (false, 1, 1));
+    assert_eq!(made_with(&file), had);
+
+    // another model is asked for by its name, and the rest stays. One
+    // that was written and taken away is not asked for
+    send(&mut app, asked);
+    send(&mut app, [Message::RepositoryModel(" ".into())]);
+    assert!(!run(&mut app).unwrap().summary.rebuilt);
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom(dir.display().to_string()),
+            Message::RepositoryModel("fake:16".into()),
+            Message::RepositoryOut(file.display().to_string()),
+        ],
+    );
+    assert!(run(&mut app).unwrap().summary.rebuilt);
+    let other = Indexing {
+        model: "fake:16".into(),
+        query_prefix: String::new(),
+        ..had
+    };
+    assert_eq!(made_with(&file), other);
+}
+
 #[test]
 fn a_model_in_the_popup_has_its_own_projector_and_prefixes() {
     let top = tempfile::tempdir().unwrap();
@@ -330,17 +421,25 @@ fn a_repository_whose_file_is_not_named() {
     let data = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
     let dir = repository(top.path());
     let mut app = App::new(None);
-    send(
-        &mut app,
-        [
-            Message::OpenRepository,
-            Message::RepositoryFrom(dir.display().to_string()),
-            Message::RepositoryModel("fake:32".into()),
-        ],
-    );
+    let asked = [
+        Message::OpenRepository,
+        Message::RepositoryFrom(dir.display().to_string()),
+    ];
+    send(&mut app, asked.clone());
+    send(&mut app, [Message::RepositoryModel("fake:32".into())]);
     let (_, file) = run(&mut app).unwrap().repository.unwrap();
     assert_eq!(file, data.join("aildb/repositories/books.aildb"));
     assert_eq!(app.target(), Some(file.as_path()));
+
+    // the address alone finds the same file again, and what it has
+    made_otherwise(&dir, &file);
+    let had = made_with(&file);
+    let mut app = App::new(None);
+    send(&mut app, asked);
+    assert_eq!(app.naming.as_ref().unwrap().asked, had);
+    let again = run(&mut app).unwrap().summary;
+    assert!(!again.rebuilt && again.embedded == 0, "{again:?}");
+    assert_eq!(made_with(&file), had);
 }
 
 #[test]

@@ -319,14 +319,19 @@ const REPOSITORY: &str = "repository-from";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Naming {
     pub of: Repository,
-    /// What it is made with: what is offered, or another model with the
-    /// prefixes that were written for it.
+    /// What it is made with: what is offered, or the model that was
+    /// named with the prefixes that were written for it.
     pub asked: Indexing,
     /// Where the model that is offered comes from.
     pub origin: Origin,
-    /// What is offered: that model, with its projector and its
-    /// prefixes, which are of no other.
+    /// What is offered: what the file of the index was made with, where
+    /// it is there, and otherwise what a new one gets. The projector
+    /// and the prefixes are of its model and of no other.
     pub offered: Indexing,
+    /// The file that `offered` was read for, as it is named.
+    offered_for: Option<String>,
+    /// The model that was named, if it is not the one that is offered.
+    model: Option<String>,
     /// The prefixes that were written for another model than the one
     /// that is offered.
     prefixes: (String, String),
@@ -354,19 +359,40 @@ impl Naming {
         self.offered.model.is_empty() || self.asked.model.trim() != self.offered.model
     }
 
-    /// The projector and the prefixes of the model that is named now.
-    /// Those of the one that is offered come back with it, and another
-    /// has no projector and the prefixes that were written for it.
-    fn fit_model(&mut self) {
-        let model = std::mem::take(&mut self.asked.model);
-        self.asked = Indexing {
-            model,
-            ..self.offered.clone()
-        };
-        if self.other_model() {
+    /// What the index is made with, as the file and the model are named
+    /// now. An index that is there keeps what it has, but for what was
+    /// written over it here: that it is asked for again, as it is with
+    /// a password that is not kept, changes nothing of it. The model
+    /// that is offered comes with its projector and its prefixes, and
+    /// another has no projector and the prefixes written for it.
+    fn fit(&mut self, settings: &Settings) {
+        if self.offered_for.as_ref() != Some(&self.of.out) {
+            let file = Path::new(self.of.out.trim());
+            let file = Some(file).filter(|f| f.is_file());
+            (self.offered, self.origin) = Indexing::of(
+                file.unwrap_or(Path::new("")),
+                settings.model.as_ref(),
+                settings.last.as_ref(),
+            );
+            self.offered_for = Some(self.of.out.clone());
+        }
+        self.asked = self.offered.clone();
+        // one that is named back is the one that is offered
+        self.model
+            .take_if(|m| !self.offered.model.is_empty() && m.trim() == self.offered.model);
+        if let Some(model) = &self.model {
+            self.asked.model = model.clone();
             self.asked.projector.clear();
             (self.asked.document_prefix, self.asked.query_prefix) = self.prefixes.clone();
         }
+    }
+
+    /// What is asked of a run that begins now: an input that was
+    /// emptied has what is offered, and the file is looked at again.
+    fn settle(&mut self) {
+        self.offer_file();
+        self.model.take_if(|m| m.trim().is_empty());
+        self.offered_for = None;
     }
 }
 
@@ -990,7 +1016,7 @@ impl App {
             && let Some(n) = &mut self.naming
         {
             write(n);
-            n.fit_model();
+            n.fit(&self.settings);
         }
     }
 
@@ -1904,19 +1930,9 @@ impl App {
                 if self.busy() || self.naming.is_some() {
                     return Task::none();
                 }
-                let (asked, origin) = Indexing::of(
-                    Path::new(""),
-                    self.settings.model.as_ref(),
-                    self.settings.last.as_ref(),
-                );
-                self.naming = Some(Naming {
-                    of: Repository::default(),
-                    offered: asked.clone(),
-                    asked,
-                    origin,
-                    prefixes: Default::default(),
-                    out_named: false,
-                });
+                let mut naming = Naming::default();
+                naming.fit(&self.settings);
+                self.naming = Some(naming);
                 // what failed before is not of it
                 self.status = Status::Idle;
                 self.load_devices();
@@ -1937,7 +1953,7 @@ impl App {
                 n.out_named = !text.trim().is_empty();
                 n.of.out = text;
             }),
-            Message::RepositoryModel(text) => self.name(|n| n.asked.model = text),
+            Message::RepositoryModel(text) => self.name(|n| n.model = Some(text)),
             Message::RepositoryDocument(text) => self.name(|n| n.prefixes.0 = text),
             Message::RepositoryQuery(text) => self.name(|n| n.prefixes.1 = text),
             Message::PickRepositoryOut => {
@@ -1969,12 +1985,11 @@ impl App {
             }
             Message::PickedRepositoryModel(path) => {
                 if let Some(path) = path {
-                    self.name(|n| n.asked.model = path.display().to_string());
+                    self.name(|n| n.model = Some(path.display().to_string()));
                 }
             }
             Message::RunRepository => {
-                // one that was emptied is the one that is offered
-                self.name(Naming::offer_file);
+                self.name(Naming::settle);
                 if let Some(n) = self.naming.clone() {
                     return self.start(PathBuf::new(), Some(n.of), n.asked);
                 }
