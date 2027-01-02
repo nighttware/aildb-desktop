@@ -1621,7 +1621,7 @@ impl App {
         {
             let evidence = Evidence {
                 copied: self.excerpt_copied,
-                opens: self.opens(record),
+                opens: self.opens(),
                 unread: self.selected_found().and_then(|f| f.unread(record)),
                 least: self.selected_found().and_then(|f| f.least),
             };

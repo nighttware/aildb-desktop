@@ -738,13 +738,14 @@ impl App {
         }
     }
 
-    /// Whether the file of a record of the source in use can be opened:
-    /// it is in the directory that the index is of. The index of a
-    /// repository is of a copy that is gone, wherever it lies, and a
-    /// file of the same path beside it is another.
-    pub fn opens(&self, row: &Row) -> bool {
-        row.path().is_some()
-            && self.repository_of.is_none()
+    /// Whether the file of the record in the preview can be opened: it
+    /// is in the directory that was searched. The index of a repository
+    /// is of a copy that is gone, wherever it lies, and a file of the
+    /// same path beside it is another. That is asked of the search the
+    /// record is of: the directory may have another index since.
+    pub fn opens(&self) -> bool {
+        self.selected_row().is_some_and(|row| row.path().is_some())
+            && self.selected_found().is_some_and(|f| !f.of_repository)
             && self.target().is_some_and(Path::is_dir)
     }
 
@@ -1899,7 +1900,7 @@ impl App {
             }
             Message::OpenFile => {
                 if let (Some(dir), Some(row)) = (self.target(), self.selected_row())
-                    && self.opens(row)
+                    && self.opens()
                     && let Err(e) = work::open_file(dir, row)
                 {
                     self.status = Status::Failed(e);

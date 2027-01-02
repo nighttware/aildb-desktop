@@ -247,19 +247,8 @@ fn an_index_of_a_repository_in_a_directory_that_is_open() {
     std::fs::write(folder.join("read.md"), "another\n").unwrap();
     search(&mut app, "zebra stripes");
     send(&mut app, [Message::SelectResult(0, 0)]);
-    let row = app.selected_row().unwrap().clone();
-    assert_eq!(row.path(), Some("read.md"));
-    assert!(!app.opens(&row));
-    let plain = top.path().join("plain");
-    std::fs::create_dir(&plain).unwrap();
-    std::fs::write(plain.join("read.md"), "zebra stripes\n").unwrap();
-    indexed(&plain);
-    send(&mut app, [Message::Open(plain.clone())]);
-    assert!(app.opens(&row), "the file of a directory is its own");
-    send(
-        &mut app,
-        [Message::Remove(plain), Message::Open(folder.clone())],
-    );
+    assert_eq!(app.selected_row().unwrap().path(), Some("read.md"));
+    assert!(!app.opens());
 
     // from Search and from the Index view
     for (begin, file) in [
@@ -423,6 +412,59 @@ fn prefixes_written_before_the_model() {
         (made.document_prefix, made.query_prefix),
         ("text: ".into(), "ask: ".into())
     );
+}
+
+#[test]
+fn a_record_opens_a_file_as_the_index_it_was_found_in_says() {
+    let name = "a_record_opens_a_file_as_the_index_it_was_found_in_says";
+    let Some(top) = no_tree_above(name) else {
+        return;
+    };
+    let dir = repository(top.path());
+    let of_repository = top.path().join("books.aildb");
+    made_otherwise(&dir, &of_repository);
+    let folder = top.path().join("folder");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("read.md"), "hammer wrench\n").unwrap();
+    indexed(&folder);
+    let index = work::file_of(&folder);
+    let of_folder = top.path().join("folder.aildb");
+    std::fs::rename(&index, &of_folder).unwrap();
+    let found = |app: &mut App, words: &str| {
+        search(app, words);
+        send(app, [Message::SelectResult(app.turns.len() - 1, 0)]);
+        assert_eq!(app.selected_row().unwrap().path(), Some("read.md"));
+    };
+
+    // the index of the directory, and one of a repository that took its
+    // place while the directory was open
+    std::fs::copy(&of_folder, &index).unwrap();
+    let mut app = App::new(None);
+    send(&mut app, [Message::Open(folder.clone())]);
+    found(&mut app, "hammer wrench");
+    assert!(app.opens(), "the file of a directory is its own");
+    std::fs::remove_file(&index).unwrap();
+    std::fs::copy(&of_repository, &index).unwrap();
+    found(&mut app, "zebra stripes");
+    assert!(!app.opens());
+    // the record that was found before is still of the directory
+    send(&mut app, [Message::SelectResult(0, 0)]);
+    assert!(app.opens());
+
+    // and the other way, with the records kept while another source is
+    // in use
+    send(&mut app, [Message::SelectResult(1, 0)]);
+    send(&mut app, [Message::Open(of_repository.clone())]);
+    std::fs::remove_file(&index).unwrap();
+    std::fs::copy(&of_folder, &index).unwrap();
+    send(&mut app, [Message::Open(folder.clone())]);
+    assert!(app.repository_of.is_none());
+    assert_eq!(app.active_turn, Some(1));
+    assert!(!app.opens());
+    send(&mut app, [Message::OpenFile]);
+    assert_eq!(app.status, Status::Idle, "nothing is opened");
+    found(&mut app, "hammer wrench");
+    assert!(app.opens());
 }
 
 /// What the index at `file` was made with.

@@ -992,6 +992,10 @@ pub struct Found {
     /// records of and that were not read whole: the path, the track
     /// and why, as the index that was searched says them.
     pub incomplete: Vec<(String, String, String)>,
+    /// Whether the index that was searched is of a repository, as the
+    /// root that the records are of says: their files are in a copy
+    /// that is gone, and not in a directory that has the index.
+    pub of_repository: bool,
 }
 
 /// How many pictures were left out for the lack of a projector, as
@@ -1224,6 +1228,10 @@ fn rows(index: &Index, vector: &[f32], asked: &Asked) -> Result<Found, Error> {
         below,
         least,
         incomplete,
+        of_repository: index
+            .root()
+            .sections
+            .contains_key(index::repository::REPOSITORY),
         measure: index.header().measure.name().to_string(),
         ..Found::default()
     })
