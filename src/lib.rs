@@ -458,6 +458,9 @@ pub struct App {
     pub opened: u64,
     /// Whether a check or a page of this target is being read.
     browsing: bool,
+    /// Whether the index of this target is being restored, compacted or
+    /// compressed.
+    tending: bool,
     pub record: Option<usize>,
     /// What the last restore or compaction of this target did.
     pub tended: Option<Tended>,
@@ -653,6 +656,7 @@ impl App {
             browsed: Browsed::default(),
             opened: 0,
             browsing: false,
+            tending: false,
             record: None,
             tended: None,
             ask_compress: false,
@@ -970,13 +974,14 @@ impl App {
     }
 
     /// The browser emptied for another target. What is still being
-    /// read was of the one before: it is not shown, and the window
-    /// does not wait for it.
+    /// read or done to its file was of the one before: it is not shown,
+    /// and the window does not wait for it.
     fn close_browser(&mut self) {
         self.opened += 1;
         self.index_seen += 1;
-        if self.browsing {
+        if self.browsing || self.tending {
             self.browsing = false;
+            self.tending = false;
             self.status = Status::Idle;
         }
         self.browsed = Browsed::default();
@@ -2085,6 +2090,7 @@ impl App {
                     let file = work::file_of(target);
                     self.status = Status::Working("restoring the files".into());
                     self.tended = None;
+                    self.tending = true;
                     let opened = self.opened;
                     return job(
                         move || work::restore(&file, &to),
@@ -2099,6 +2105,7 @@ impl App {
                     let file = work::file_of(target);
                     self.status = Status::Working("compacting the index".into());
                     self.tended = None;
+                    self.tending = true;
                     let opened = self.opened;
                     return job(
                         move || work::compact(&file, compress),
@@ -2109,24 +2116,27 @@ impl App {
             // of a target that was closed since: what was done to its
             // file is not said of the one that is open
             Message::Tended(opened, ..) if opened != self.opened => {}
-            Message::Tended(_, wrote, done) => match done {
-                Ok(tended) => {
-                    self.status = Status::Done(
-                        match wrote {
-                            true => "the index was written again",
-                            false => "the files were restored",
+            Message::Tended(_, wrote, done) => {
+                self.tending = false;
+                match done {
+                    Ok(tended) => {
+                        self.status = Status::Done(
+                            match wrote {
+                                true => "the index was written again",
+                                false => "the files were restored",
+                            }
+                            .into(),
+                        );
+                        self.tended = Some(tended);
+                        if wrote {
+                            // another file has the name of the index
+                            self.index_seen += 1;
+                            return self.browser_again().unwrap_or_else(Task::none);
                         }
-                        .into(),
-                    );
-                    self.tended = Some(tended);
-                    if wrote {
-                        // another file has the name of the index
-                        self.index_seen += 1;
-                        return self.browser_again().unwrap_or_else(Task::none);
                     }
+                    Err(e) => self.status = Status::Failed(e),
                 }
-                Err(e) => self.status = Status::Failed(e),
-            },
+            }
             Message::Browse => {
                 if !self.busy() {
                     return self.browse();

@@ -632,6 +632,51 @@ fn files_restored_and_an_index_compacted_and_compressed() {
     assert!(!matches!(app.status, Status::Failed(_)));
 }
 
+#[test]
+fn a_source_removed_while_its_file_is_tended() {
+    let Some(top) = no_tree_above("a_source_removed_while_its_file_is_tended") else {
+        return;
+    };
+    let dir = top.path().join("project");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("animals.txt"), "zebra giraffe elephant\n").unwrap();
+    indexed(&dir);
+    for (begin, wrote) in [
+        (Message::Compact(false), true),
+        (Message::Compact(true), true),
+        (Message::PickedRestore(Some(top.path().join("to"))), false),
+    ] {
+        for done in [
+            Ok(work::Tended::default()),
+            Err("it ended badly".to_string()),
+        ] {
+            let mut app = App::new(None);
+            send(&mut app, [Message::Open(dir.clone())]);
+            browse(&mut app);
+            let of = app.opened;
+            send(&mut app, [begin.clone()]);
+            assert!(app.busy());
+            send(&mut app, [Message::Remove(dir.clone())]);
+            assert_eq!((app.target(), &app.status), (None, &Status::Idle));
+            // the window is free for a repository at once
+            send(&mut app, [Message::OpenRepository]);
+            assert!(app.naming.is_some());
+            send(&mut app, [Message::CloseRepository]);
+
+            // what ends late is of no job that began since
+            send(&mut app, [Message::Open(dir.clone()), Message::Browse]);
+            let working = app.status.clone();
+            assert!(app.busy());
+            send(&mut app, [Message::Tended(of, wrote, done)]);
+            assert_eq!((&app.status, &app.tended), (&working, &None));
+            let page = work::browse(&work::file_of(&dir));
+            let opened = app.opened;
+            send(&mut app, [Message::Browsed(opened, page)]);
+            assert!(matches!(app.status, Status::Done(_)), "{:?}", app.status);
+        }
+    }
+}
+
 /// An index of version 1, which an aildb before 0.5.0 wrote: one that
 /// was begun with no files to keep stays of it once it keeps them.
 fn plain(top: &Path) -> PathBuf {
