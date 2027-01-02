@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use aildb_desktop::settings::{Settings, Tab};
 use aildb_desktop::work::{self, Indexing, Origin, Repository, Stop};
 use aildb_desktop::{App, Message, Status, TurnOutcome};
-use common::{git, repository};
+use common::{alone, git, no_tree_above, repository};
 
 fn send(app: &mut App, messages: impl IntoIterator<Item = Message>) {
     for m in messages {
@@ -232,7 +232,11 @@ fn a_repository_indexed_searched_and_refreshed() {
 #[test]
 fn a_repository_whose_file_is_not_named() {
     let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("XDG_DATA_HOME", top.path()) };
+    let name = "a_repository_whose_file_is_not_named";
+    if !alone(name, &[("XDG_DATA_HOME", top.path())]) {
+        return;
+    }
+    let data = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
     let dir = repository(top.path());
     let mut app = App::new(None);
     send(
@@ -244,7 +248,7 @@ fn a_repository_whose_file_is_not_named() {
         ],
     );
     let (_, file) = run(&mut app).unwrap().repository.unwrap();
-    assert_eq!(file, top.path().join("aildb/repositories/books.aildb"));
+    assert_eq!(file, data.join("aildb/repositories/books.aildb"));
     assert_eq!(app.target(), Some(file.as_path()));
 }
 
@@ -291,8 +295,9 @@ fn the_name_a_file_is_offered() {
 
 #[test]
 fn an_index_moved_from_its_directory_is_asked_in_words() {
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("an_index_moved_from_its_directory_is_asked_in_words") else {
+        return;
+    };
     let dir = top.path().join("project");
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("animals.txt"), "zebra giraffe elephant\n").unwrap();
@@ -343,8 +348,9 @@ fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn files_restored_and_an_index_compacted_and_compressed() {
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("files_restored_and_an_index_compacted_and_compressed") else {
+        return;
+    };
     let dir = top.path().join("project");
     std::fs::create_dir(&dir).unwrap();
     let lines: String = (0..4000).map(|i| format!("zebra,{i},stripes\n")).collect();
@@ -425,8 +431,9 @@ fn plain(top: &Path) -> PathBuf {
 
 #[test]
 fn an_older_index_is_compressed_once_it_is_confirmed() {
-    let top = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let Some(top) = no_tree_above("an_older_index_is_compressed_once_it_is_confirmed") else {
+        return;
+    };
     let dir = plain(top.path());
     let file = work::file_of(&dir);
     let mut settings = Settings::default();
