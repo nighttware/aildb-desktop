@@ -312,6 +312,9 @@ pub enum Message {
     Copy(usize),
 }
 
+/// What the popup says of a run that was stopped before it published.
+const STOPPED: &str = "The run was stopped before it wrote the index.";
+
 /// The input of the popup that is written into first.
 const REPOSITORY: &str = "repository-from";
 
@@ -1038,7 +1041,15 @@ impl App {
             None => format!("indexing {}", dir.display()),
         });
         self.progress = None;
-        self.summary = None;
+        // one that the popup asked for is of another source until its
+        // file is there, and what is said of the one in use stays
+        let of_target = |of: &Repository| {
+            self.target()
+                .is_some_and(|t| same_index(t, Path::new(of.out.trim())))
+        };
+        if of.as_ref().is_none_or(of_target) {
+            self.summary = None;
+        }
         let device = self.settings.device.clone();
         let stop = work::Stop::default();
         self.stop = Some(stop.clone());
@@ -2038,6 +2049,10 @@ impl App {
                         let mut shown = Task::none();
                         if let Some(file) = file {
                             if !file.is_file() {
+                                if self.naming.is_some() {
+                                    self.status = Status::Done(STOPPED.into());
+                                    return Task::none();
+                                }
                                 self.status = Status::Done(said.into());
                                 self.summary = Some(ran);
                                 return Task::none();

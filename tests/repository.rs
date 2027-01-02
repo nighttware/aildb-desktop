@@ -267,6 +267,57 @@ fn an_index_of_a_repository_in_a_directory_that_is_open() {
     }
 }
 
+#[test]
+fn a_run_of_the_popup_stopped_before_it_published() {
+    let Some(top) = no_tree_above("a_run_of_the_popup_stopped_before_it_published") else {
+        return;
+    };
+    let dir = repository(top.path());
+    let project = top.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    std::fs::write(project.join("animals.txt"), "zebra giraffe\n").unwrap();
+    let mut app = App::new(None);
+    send(
+        &mut app,
+        [
+            Message::Open(project.clone()),
+            Message::Model("fake:32".into()),
+            Message::RunIndex,
+        ],
+    );
+    let ran = work::index(&project, &app.indexing, None, &Stop::default(), &mut |_| {});
+    let run = app.run;
+    send(&mut app, [Message::Indexed(run, ran.clone())]);
+    let said = Some(ran.unwrap());
+    assert_eq!(app.summary, said);
+
+    // what is said of the directory in use stays, and the popup says
+    // that the run was stopped
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom(dir.display().to_string()),
+            Message::PickedRepositoryOut(Some(top.path().join("books.aildb"))),
+            Message::RunRepository,
+        ],
+    );
+    assert_eq!(app.summary, said);
+    send(&mut app, [Message::StopIndex]);
+    let n = app.naming.clone().unwrap();
+    let stop = app.stop.clone().unwrap();
+    let ended = work::index_repository(&n.of, &n.asked, None, &stop, &mut |_| {});
+    assert!(ended.as_ref().unwrap().summary.stopped);
+    let run = app.run;
+    send(&mut app, [Message::Indexed(run, ended)]);
+    let why = "The run was stopped before it wrote the index.";
+    assert_eq!(app.status, Status::Done(why.into()));
+    assert!(app.naming.is_some() && !app.busy());
+    send(&mut app, [Message::CloseRepository]);
+    assert_eq!((app.target(), &app.summary), (Some(&*project), &said));
+    assert_eq!((&app.status, app.settings.tab), (&Status::Idle, Tab::Index));
+}
+
 /// What the index at `file` was made with.
 fn made_with(file: &Path) -> Indexing {
     let (made, origin) = Indexing::of(file, None, None);

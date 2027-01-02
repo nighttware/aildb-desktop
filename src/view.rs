@@ -1130,6 +1130,13 @@ impl App {
                     .id(Id::new("repository-failed")),
             );
         }
+        // a run that wrote the index closes the popup
+        if let Status::Done(what) = &self.status {
+            inputs = inputs.push(
+                container(notice(what.as_str(), BannerKind::Neutral))
+                    .id(Id::new("repository-stopped")),
+            );
+        }
         match (self.progress, &self.stop) {
             (Some(p), _) => inputs = inputs.push(counted(p)),
             // nothing is counted while git fetches

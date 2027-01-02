@@ -94,6 +94,17 @@ fn a_repository_by_its_popup_and_its_files_restored() {
     });
     shot(&app, "repository-failed");
     drop(app.update(Message::RunRepository));
+    let stopped = work::Ran {
+        repository: Some((work::Commit::default(), top.path().join("none.aildb"))),
+        ..Default::default()
+    };
+    drop(app.update(Message::Indexed(app.run, Ok(stopped))));
+    act(&mut app, |ui| {
+        ui.find(selector::id("repository-stopped")).unwrap();
+        assert!(ui.find(selector::id("repository-failed")).is_err());
+    });
+    shot(&app, "repository-stopped");
+    drop(app.update(Message::RunRepository));
     let asked = app.naming.clone().unwrap();
     let done = work::index_repository(&asked.of, &asked.asked, None, &Stop::default(), &mut |_| {});
     drop(app.update(Message::Indexed(app.run, done)));
