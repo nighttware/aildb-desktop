@@ -707,3 +707,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The files of an index restored, and an index compacted and its
   files compressed, in the Browser view (2027-01-01; `docs/desktop.md`,
   `tests/repository.rs`, `tests/window_repository.rs`).
+- [x] How much of recordings a run heard is said with the unit of each
+  number, `3 h 0 min 38 s of audio` (2027-01-01; `tests/media.rs`,
+  `tests/window_index_media.rs`).

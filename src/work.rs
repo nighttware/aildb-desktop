@@ -108,6 +108,19 @@ pub fn clock(ms: u64) -> String {
     )
 }
 
+/// How much of recordings and videos, with the unit of each number:
+/// `3 h 0 min 38 s`. The units before the first that is not zero are
+/// left out.
+pub fn lasting(ms: u64) -> String {
+    let seconds = ms / 1000;
+    let (h, min, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
+    match (h, min) {
+        (0, 0) => format!("{s} s"),
+        (0, _) => format!("{min} min {s} s"),
+        _ => format!("{h} h {min} min {s} s"),
+    }
+}
+
 /// The characters of a line from which it is taken for one that was
 /// wrapped, and the line after it for its continuation.
 pub const WRAPPED: usize = 48;
@@ -1980,7 +1993,7 @@ impl Ran {
         if s.transcribed_ms > 0 {
             said.push(format!(
                 "The model of speech heard {} of recordings and videos.",
-                clock(s.transcribed_ms)
+                lasting(s.transcribed_ms)
             ));
         }
         if s.speech_skipped > 0 {

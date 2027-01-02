@@ -385,7 +385,7 @@ neither count. What the last run of this view said is put away when a search
 wrote the index since, or failed and may have, since the index is
 not as that run left it.
 While a recording is heard the line of the progress says how much
-was, as `1:02:05 heard`, which goes on where the files and the
+was, as `1 h 2 min 5 s of audio`, which goes on where the files and the
 chunks stay. A run that heard says for how long, and the tracks of
 recordings and videos that have records and were not read whole,
 whichever run read them, follow the files that could not be read,

@@ -42,6 +42,10 @@ fn a_time_is_said_as_hours_minutes_and_seconds() {
     assert_eq!(work::clock(65_000), "0:01:05");
     assert_eq!(work::clock(3_601_500), "1:00:01");
     assert_eq!(work::clock(100 * 3_600_000), "100:00:00");
+    // how much was heard has the unit of each number
+    assert_eq!(work::lasting(999), "0 s");
+    assert_eq!(work::lasting(65_000), "1 min 5 s");
+    assert_eq!(work::lasting(10_838_000), "3 h 0 min 38 s");
 }
 
 #[test]
@@ -207,7 +211,7 @@ fn a_model_of_speech_named_in_the_window_has_the_recordings_heard() {
     assert!(s.transcribed_ms > 0);
     assert!(ran.sentences().contains(&format!(
         "The model of speech heard {} of recordings and videos.",
-        work::clock(s.transcribed_ms)
+        work::lasting(s.transcribed_ms)
     )));
     assert!(ran.incomplete().is_empty());
     assert_eq!(found_kind(&dir, "lantern signal"), Kind::Speech);

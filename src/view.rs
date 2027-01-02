@@ -308,11 +308,11 @@ fn counted<'a>(p: work::Progress) -> Column<'a, Message> {
         // it goes on while a long recording is heard, where
         // the others stay
         heard => format!(
-            "{} / {} files  \u{b7}  {} chunks  \u{b7}  {} heard",
+            "{} / {} files  \u{b7}  {} chunks  \u{b7}  {} of audio",
             p.files_done,
             p.files,
             p.embedded,
-            work::clock(heard)
+            work::lasting(heard)
         ),
     };
     column![
