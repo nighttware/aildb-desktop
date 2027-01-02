@@ -694,3 +694,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   checked against their sums before they were published. The `.msi`
   was tried by a person in the virtual machine of Windows 10 where
   that of 0.3.0 opened no window.
+- [x] The engine of aildb 0.5.0, at its tag `v0.5.0` (2027-01-01): the
+  previews read a file that the index has compressed, and `NOTICE` has
+  the licence of Zstandard (`src/work.rs`).

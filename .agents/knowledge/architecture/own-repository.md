@@ -80,3 +80,7 @@ package, in a repository of its own, under the rules of aildb.
   `Texts::query_image`, `Texts::open_matching`,
   `Texts::open_matching_image` and `index::read_picture`), replacing
   revision `08425f6` of `version-0.4.1` once the tag was given.
+- **The engine named by the tag `v0.5.0`** (2027-01-01), for 0.3.2. It
+  is the merge `9fad54e` of the pull request 79 of aildb, and replaced
+  the revision `cf9e542`, whose sources are the same, the day the tag
+  was given.

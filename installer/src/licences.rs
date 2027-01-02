@@ -15,8 +15,8 @@ use crate::payload::CUDA_LICENCE;
 pub const APACHE: &str = include_str!("../../LICENSE");
 
 /// The notice of aildb-desktop, with the licences of llama.cpp and
-/// whisper.cpp, of Silero VAD, of Symphonia, of OpenH264, of libvpx and
-/// of the fonts.
+/// whisper.cpp, of Silero VAD, of Symphonia, of OpenH264, of libvpx, of
+/// Zstandard and of the fonts.
 pub const NOTICE: &str = include_str!("../../NOTICE");
 
 /// The SIL Open Font License, which the fonts are distributed under.
@@ -75,6 +75,12 @@ pub fn own() -> Vec<Licence> {
                 .to_string(),
             licence: "MIT AND MPL-2.0 AND BSD-2-Clause AND BSD-3-Clause".to_string(),
             source: "https://github.com/nighttware/aildb/blob/main/NOTICE".to_string(),
+            texts: vec![("NOTICE", NOTICE)],
+        },
+        Licence {
+            of: "Zstandard, which compresses the files that an index keeps".to_string(),
+            licence: "BSD-3-Clause".to_string(),
+            source: "https://github.com/facebook/zstd".to_string(),
             texts: vec![("NOTICE", NOTICE)],
         },
         Licence {

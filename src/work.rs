@@ -526,8 +526,9 @@ pub fn thumbs(file: &Path, wanted: &[Filed]) -> Vec<(Filed, Pixels)> {
         .iter()
         .filter(|(path, version)| files.version(path) == version)
         .filter_map(|filed| match index::original(&index, &filed.0) {
-            Ok(index::Original::Kept(bytes)) => {
-                pixels(bytes, THUMB).ok().map(|p| (filed.clone(), p))
+            Ok(index::Original::Kept(kept)) => {
+                let bytes = kept.bytes().ok()?;
+                pixels(&bytes, THUMB).ok().map(|p| (filed.clone(), p))
             }
             _ => None,
         })
@@ -745,8 +746,11 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
         {
             return frame(index, file, source, &row.version, *frame_ms, reading);
         }
+        // all of them, since the readers of a picture, a workbook and
+        // a document take them so: where the index has them compressed
+        // they are made in memory
         let bytes = match index::original(&index, &source.path)? {
-            index::Original::Kept(bytes) => bytes,
+            index::Original::Kept(kept) => kept.bytes()?,
             index::Original::NotKept(why) => {
                 return Ok(Some(Shown::Missing(format!(
                     "The index keeps no copy of this file: {why}."
@@ -754,12 +758,12 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
             }
         };
         Ok(Some(match &source.place {
-            Place::Picture { .. } => match pixels(bytes, SIDE) {
+            Place::Picture { .. } => match pixels(&bytes, SIDE) {
                 Ok(pixels) => Shown::Picture(pixels),
                 Err(e) => Shown::Missing(format!("The picture cannot be drawn: {e}.")),
             },
             Place::Cells { sheet, cells, rows } => {
-                let found = index::xlsx::sheets(bytes)
+                let found = index::xlsx::sheets(&bytes)
                     .and_then(|all| all.into_iter().find(|s| &s.name == sheet));
                 let Some(found) = found else {
                     return Ok(Some(Shown::Missing(format!(
@@ -793,7 +797,7 @@ pub fn shown_until(file: &Path, row: &Row, reading: &Reading) -> Option<Shown> {
                 heading,
                 ..
             } => {
-                let found = index::docx::blocks(bytes).and_then(|blocks| {
+                let found = index::docx::blocks(&bytes).and_then(|blocks| {
                     blocks
                         .into_iter()
                         .filter_map(|b| match b {
