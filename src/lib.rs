@@ -759,7 +759,7 @@ impl App {
         const IDLE: &Status = &Status::Idle;
         match &self.status {
             Status::Working(_) => &self.status,
-            _ if self.status_of == self.settings.tab => &self.status,
+            s if self.status_of == self.settings.tab && *s != Status::Idle => s,
             _ if self.settings.tab == Tab::Index => self.run_failed.as_ref().unwrap_or(IDLE),
             _ => IDLE,
         }
@@ -1988,9 +1988,9 @@ impl App {
                 let mut naming = Naming::default();
                 naming.fit(&self.settings);
                 self.naming = Some(naming);
-                // what failed before is not of it
+                // what failed before is not of it, and is said again in
+                // the Index view if it is put away
                 self.status = Status::Idle;
-                self.run_failed = None;
                 self.load_devices();
                 return iced::widget::operation::focus(REPOSITORY);
             }

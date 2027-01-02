@@ -992,6 +992,13 @@ fn the_browser_reads_the_index_that_is_there_after_a_run_that_failed() {
         send(&mut app, [Message::Tab(Tab::Index)]);
         assert_eq!(app.shown_status(), &why);
 
+        // also after the popup was opened, which says nothing of it,
+        // and put away
+        send(&mut app, [Message::OpenRepository]);
+        assert_eq!(app.status, Status::Idle);
+        send(&mut app, [Message::CloseRepository]);
+        assert_eq!(app.shown_status(), &why);
+
         // until another run begins, or another source is opened
         send(&mut app, [Message::Tab(Tab::Browser), Message::RunIndex]);
         let run = app.run;
