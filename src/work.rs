@@ -2119,6 +2119,64 @@ pub fn index_repository(
     run().map_err(said)
 }
 
+/// What was done to the file of an index, as the Browser view says it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tended {
+    pub said: String,
+    /// The files that a restore found no bytes of, each as a line: its
+    /// path and why.
+    pub missing: Vec<String>,
+}
+
+/// Every file whose bytes the index at `file` keeps, written to the
+/// directory `to`, which is new or empty, as `aildb restore` does it.
+pub fn restore(file: &Path, to: &Path) -> Result<Tended, String> {
+    let run = || -> Result<Tended, Error> {
+        let done = index::restore::restore(&Index::open(file)?, to)?;
+        let mut said = format!(
+            "{}, {}, {} written to {}.",
+            counted(done.files, "file"),
+            size(done.bytes),
+            if done.files == 1 { "was" } else { "were" },
+            to.display()
+        );
+        if !done.missing.is_empty() {
+            said.push_str(&format!(
+                " The index has no bytes of {}:",
+                counted(done.missing.len() as u64, "other file")
+            ));
+        }
+        Ok(Tended {
+            said,
+            missing: done
+                .missing
+                .iter()
+                .map(|(path, why)| format!("{path}: {why}"))
+                .collect(),
+        })
+    };
+    run().map_err(said)
+}
+
+/// The index at `file` written again without what was taken out of it,
+/// as `aildb compact` does it, and with `compress` in the version of
+/// the format whose files are compressed, as `aildb compact --compress`.
+pub fn compact(file: &Path, compress: bool) -> Result<Tended, String> {
+    let done = match compress {
+        true => aildb::store::compress(file),
+        false => aildb::store::compact(file),
+    }
+    .map_err(said)?;
+    Ok(Tended {
+        said: format!(
+            "The index was written again: it had {} and has {}.",
+            size(done.bytes_before),
+            size(done.bytes_after)
+        ),
+        missing: Vec::new(),
+    })
+}
+
 /// Why the engine of this executable does not compute on a device
 /// that was chosen, by its name: it is none of those the engine
 /// lists, as the card of an installation that another variant took
@@ -2215,6 +2273,11 @@ pub struct Browsed {
     /// How many records are before those, and how many there are.
     pub first: usize,
     pub total: usize,
+    /// How many files the index keeps the bytes of.
+    pub kept: usize,
+    /// Whether the index is of the first version of the format, which
+    /// has them as they are and not compressed.
+    pub plain: bool,
 }
 
 /// The records of a page of the browser.
@@ -2271,6 +2334,8 @@ pub fn page(path: &Path, first: usize, check: bool) -> Result<Browsed, String> {
             records,
             first,
             total,
+            kept: index.attachments().len(),
+            plain: index.header().version == 1,
         })
     };
     run().map_err(said)
@@ -2342,6 +2407,33 @@ fn checked(index: &Index, path: &Path) -> Result<Vec<(String, String)>, Error> {
     report.push((
         "Parts with 8-bit vectors",
         format!("{} of {}", r.integers, r.segments),
+    ));
+    if config.is_some() {
+        report.push((
+            "Files kept",
+            match (r.attachments, r.stored == r.attached) {
+                (0, _) => "none".to_string(),
+                (n, true) => format!("{n}, {}", size(r.attached)),
+                (n, false) => format!(
+                    "{n}, {} in {} of the index",
+                    size(r.attached),
+                    size(r.stored)
+                ),
+            },
+        ));
+    }
+    if r.detached > 0 {
+        report.push((
+            "Files no longer named",
+            format!("{} (a compaction takes them away)", size(r.detached)),
+        ));
+    }
+    report.push((
+        "Version of the format",
+        match r.version {
+            1 => "1".to_string(),
+            v => format!("{v} (read by aildb 0.5.0 and later)"),
+        },
     ));
     report.push(("Times it was published", r.sequence.to_string()));
     report.push(("Size", format!("{} ({} bytes)", size(r.bytes), r.bytes)));

@@ -2582,6 +2582,7 @@ impl App {
         };
         column![
             page_header("Index Browser", None, Some(controls.into())),
+            self.view_tending(),
             stats,
             strong_rule(),
             row![
@@ -2597,6 +2598,102 @@ impl App {
             .height(Length::Fill),
         ]
         .into()
+    }
+
+    /// What is done to the file of an index as a whole, and what the
+    /// last of it did; nothing until the file was checked.
+    fn view_tending(&self) -> El<'_> {
+        let b = &self.browsed;
+        let mut all = column![].spacing(10);
+        if !b.report.is_empty() {
+            let can = !self.busy();
+            let one = |kind: Icon, label: &'static str, id: &'static str, can: bool, msg| {
+                let tone = if can { Tone::Secondary } else { Tone::Muted };
+                container(
+                    button(face(kind, tone, label))
+                        .padding([7, 12])
+                        .style(theme::secondary_button)
+                        .on_press_maybe(can.then_some(msg)),
+                )
+                .id(Id::new(id))
+            };
+            let mut acts = row![
+                one(
+                    Icon::Folder,
+                    "Restore files",
+                    "restore-files",
+                    can && b.kept > 0,
+                    Message::PickRestore
+                ),
+                one(
+                    Icon::Hammer,
+                    "Compact",
+                    "compact",
+                    can,
+                    Message::Compact(false)
+                ),
+            ]
+            .spacing(8);
+            if b.plain && b.kept > 0 {
+                acts = acts.push(one(
+                    Icon::Database,
+                    "Compress files",
+                    "ask-compress",
+                    can && !self.ask_compress,
+                    Message::AskCompress(true),
+                ));
+            }
+            all = all.push(acts);
+            if self.ask_compress {
+                all = all.push(notice(
+                    "The index is written again with its files compressed without loss. An aildb \
+                     before 0.5.0 does not read it then, and nothing makes it as it was.",
+                    BannerKind::Neutral,
+                ));
+                all = all.push(
+                    row![
+                        one(
+                            Icon::Check,
+                            "Compress the files of this index",
+                            "compress",
+                            can,
+                            Message::Compact(true)
+                        ),
+                        one(
+                            Icon::Close,
+                            "Cancel",
+                            "cancel-compress",
+                            true,
+                            Message::AskCompress(false)
+                        ),
+                    ]
+                    .spacing(8),
+                );
+            }
+        }
+        if let Some(done) = &self.tended {
+            all = all.push(
+                container(
+                    text(done.said.as_str())
+                        .size(13)
+                        .line_height(1.4)
+                        .wrapping(text::Wrapping::WordOrGlyph),
+                )
+                .id(Id::new("tended")),
+            );
+            if !done.missing.is_empty() {
+                all = all.push(unread_list(done.missing.clone(), "not-restored"));
+            }
+        }
+        container(all)
+            .padding(Padding {
+                top: 0.0,
+                right: SIDE,
+                bottom: 14.0,
+                left: SIDE,
+            })
+            .width(Length::Fill)
+            .into()
     }
 
     fn view_build(&self) -> El<'_> {

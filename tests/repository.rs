@@ -1,14 +1,15 @@
 //! What the window does with the file of an index that names its
 //! model: the index of a repository of git made, searched in words and
-//! refreshed, and that of a directory which was moved from it. The
+//! refreshed, and that of a directory which was moved from it; its
+//! files restored, and the index compacted and compressed. The
 //! repositories are made by the test, and no network is asked.
 #![cfg(feature = "fake-embedder")]
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use aildb_desktop::settings::Tab;
+use aildb_desktop::settings::{Settings, Tab};
 use aildb_desktop::work::{self, Indexing, Origin, Repository, Stop};
 use aildb_desktop::{App, Message, Status, TurnOutcome};
 use common::{git, repository};
@@ -328,4 +329,128 @@ fn an_index_moved_from_its_directory_is_asked_in_words() {
     assert!(lines[1].1.contains(r#""-m", "fake:32"]"#), "{}", lines[1].1);
     let json: serde_json::Value = serde_json::from_str(&lines[2].1).unwrap();
     assert_eq!(json["mcpServers"]["aildb"]["args"][4], "fake:32");
+}
+
+/// The files below `dir`, each with its bytes, but for those of an
+/// index.
+fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut all = Vec::new();
+    for name in ["animals.txt", "table.csv"] {
+        all.push((name.to_string(), std::fs::read(dir.join(name)).unwrap()));
+    }
+    all
+}
+
+#[test]
+fn files_restored_and_an_index_compacted_and_compressed() {
+    let top = tempfile::tempdir().unwrap();
+    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let dir = top.path().join("project");
+    std::fs::create_dir(&dir).unwrap();
+    let lines: String = (0..4000).map(|i| format!("zebra,{i},stripes\n")).collect();
+    std::fs::write(dir.join("animals.txt"), "zebra giraffe elephant\n").unwrap();
+    std::fs::write(dir.join("table.csv"), lines).unwrap();
+    std::fs::write(dir.join("empty.txt"), "").unwrap();
+    indexed(&dir);
+    let mut app = App::new(None);
+    send(&mut app, [Message::Open(dir.clone())]);
+    browse(&mut app);
+    // a new index has its files compressed, and is not offered it
+    assert_eq!((app.browsed.kept, app.browsed.plain), (2, false));
+    assert!(
+        report(&app, "Version of the format")
+            .unwrap()
+            .starts_with('2')
+    );
+    let kept = report(&app, "Files kept").unwrap();
+    assert!(kept.starts_with("2, ") && kept.contains(" in "), "{kept}");
+
+    // restored to a new directory, with what the index has no bytes of
+    let to = top.path().join("back");
+    send(&mut app, [Message::PickedRestore(Some(to.clone()))]);
+    assert!(app.busy());
+    let done = work::restore(&work::file_of(&dir), &to);
+    let opened = app.opened;
+    send(&mut app, [Message::Tended(opened, false, done)]);
+    assert!(matches!(app.status, Status::Done(_)), "{:?}", app.status);
+    let tended = app.tended.clone().unwrap();
+    assert!(tended.said.starts_with("2 files, "), "{}", tended.said);
+    assert_eq!(tended.missing.len(), 1);
+    assert!(tended.missing[0].starts_with("empty.txt: "));
+    assert_eq!(files(&to), files(&dir));
+    // and to no directory that has anything in it
+    let why = work::restore(&work::file_of(&dir), &to).unwrap_err();
+    assert!(why.contains("status 2"), "{why}");
+
+    // compacted: the browser reads the index that is there now
+    let seen = app.index_seen();
+    send(&mut app, [Message::Compact(false)]);
+    let done = work::compact(&work::file_of(&dir), false);
+    send(&mut app, [Message::Tended(opened, true, done)]);
+    assert!(app.index_seen() > seen && app.browsed.report.is_empty());
+    assert!(app.busy(), "the browser reads the file again");
+    assert!(app.tended.as_ref().unwrap().said.contains("written again"));
+
+    // what was done to a file is not said of a source opened since
+    send(&mut app, [Message::Open(to)]);
+    assert_eq!(app.tended, None);
+    send(
+        &mut app,
+        [Message::Tended(opened, true, Err("late".into()))],
+    );
+    assert!(!matches!(app.status, Status::Failed(_)));
+}
+
+/// An index of version 1, which an aildb before 0.5.0 wrote: one that
+/// was begun with no files to keep stays of it once it keeps them.
+fn plain(top: &Path) -> PathBuf {
+    let dir = top.join("old");
+    std::fs::create_dir(&dir).unwrap();
+    let lines: String = (0..4000).map(|i| format!("zebra,{i},stripes\n")).collect();
+    std::fs::write(dir.join("table.csv"), lines).unwrap();
+    let without = Indexing {
+        model: "fake:32".into(),
+        store: false,
+        ..Indexing::of(&dir, None, None).0
+    };
+    let run = |asked: &Indexing| work::index(&dir, asked, None, &Stop::default(), &mut |_| {});
+    run(&without).unwrap();
+    run(&Indexing {
+        store: true,
+        ..without
+    })
+    .unwrap();
+    dir
+}
+
+#[test]
+fn an_older_index_is_compressed_once_it_is_confirmed() {
+    let top = tempfile::tempdir().unwrap();
+    unsafe { std::env::set_var("GIT_CEILING_DIRECTORIES", top.path()) };
+    let dir = plain(top.path());
+    let file = work::file_of(&dir);
+    let mut settings = Settings::default();
+    settings.open(&dir);
+    let at = top.path().join("gui.json");
+    settings.save(&at).unwrap();
+    let mut app = App::new(Some(at));
+    browse(&mut app);
+    assert_eq!((app.browsed.kept, app.browsed.plain), (1, true));
+    send(&mut app, [Message::AskCompress(true)]);
+    assert!(app.ask_compress && !app.busy());
+    send(&mut app, [Message::AskCompress(false)]);
+    assert!(!app.ask_compress);
+
+    let before = std::fs::metadata(&file).unwrap().len();
+    send(
+        &mut app,
+        [Message::AskCompress(true), Message::Compact(true)],
+    );
+    assert!(!app.ask_compress && app.busy());
+    let done = work::compact(&file, true);
+    let opened = app.opened;
+    send(&mut app, [Message::Tended(opened, true, done)]);
+    let page = work::browse(&file).unwrap();
+    assert!(!page.plain && page.kept == 1);
+    assert!(std::fs::metadata(&file).unwrap().len() < before);
 }

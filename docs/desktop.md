@@ -435,7 +435,20 @@ index has no groups: a part is cut into them from 1024 records on),
 and lists records 200 per
 page beside a full document preview pane. Chevron icon buttons turn
 pages without re-checking the file, and **Check file** re-runs the
-full check.
+full check. The report says the repository and the commit of an index
+that is of one, how many files it keeps, their bytes and how many the
+index has of them, and the version of its format.
+
+Under the title are what is done to the file as a whole, and a sentence
+on the last of them. **Restore files** writes every file that the index
+keeps to a directory that is new or empty, as `aildb restore` does, and
+lists the files it has no bytes of, each with why. **Compact** writes
+the index again without what was taken out of it (`aildb compact`).
+**Compress files** is there for an index of version 1 that keeps files:
+it asks first, since an aildb before 0.5.0 does not read the index
+then and nothing makes it as it was (`aildb compact --compress`). A new
+index has its files compressed from the start. What was done to the
+file of a source is not said once another is open.
 
 **Build.** The form of `aildb build`, over the bar of its button: JSON Lines records file,
 optional binary32 vectors file, output `.aildb` path (each with

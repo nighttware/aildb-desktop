@@ -28,7 +28,7 @@ use aildb::index::Progress;
 use settings::{Settings, Tab};
 use work::{
     Asked, Browsed, Building, Commit, Engines, Found, Indexing, Kind, Origin, Ran, Repository, Row,
-    Shown, Taken,
+    Shown, Taken, Tended,
 };
 
 /// The version of this program, the revision of its sources, and the
@@ -260,6 +260,20 @@ pub enum Message {
     /// started for, by its number, and what it found.
     Browsed(u64, std::result::Result<Browsed, String>),
     SelectRecord(usize),
+    /// Every file that the index keeps written to a directory, which
+    /// is asked for first.
+    PickRestore,
+    PickedRestore(Option<PathBuf>),
+    /// The index written again without what was taken out of it, and
+    /// with `true` in the version whose files are compressed.
+    Compact(bool),
+    /// Whether to compress is asked before it is done: no older aildb
+    /// reads the index then.
+    AskCompress(bool),
+    /// A restore or a compaction ended: the target it was started for,
+    /// by its number, whether it wrote the index again, and what it
+    /// did.
+    Tended(u64, bool, std::result::Result<Tended, String>),
     /// What the preview of a record shows beside its text, read from
     /// the index: the record it was read for, and what was read.
     Previewed(Previewing, Shown),
@@ -399,6 +413,10 @@ pub struct App {
     /// Whether a check or a page of this target is being read.
     browsing: bool,
     pub record: Option<usize>,
+    /// What the last restore or compaction of this target did.
+    pub tended: Option<Tended>,
+    /// Whether the Browser view asks if the index is to be compressed.
+    pub ask_compress: bool,
     /// The page and the record that the browser had when it was
     /// emptied for an index that may be another, by how many records
     /// are before the page and by the name of the record: it reads
@@ -590,6 +608,8 @@ impl App {
             opened: 0,
             browsing: false,
             record: None,
+            tended: None,
+            ask_compress: false,
             back: None,
             previewing: None,
             shown: None,
@@ -916,6 +936,8 @@ impl App {
         self.browsed = Browsed::default();
         self.record = None;
         self.back = None;
+        self.tended = None;
+        self.ask_compress = false;
     }
 
     /// What the last run of the Index view said, let go when a
@@ -1068,7 +1090,12 @@ impl App {
             | Message::RunRepository
             | Message::StopIndex
             | Message::Indexed(..) => Some(Tab::Index),
-            Message::Browse | Message::BrowsePage(_) | Message::Browsed(..) => Some(Tab::Browser),
+            Message::Browse
+            | Message::BrowsePage(_)
+            | Message::Browsed(..)
+            | Message::PickedRestore(_)
+            | Message::Compact(_)
+            | Message::Tended(..) => Some(Tab::Browser),
             Message::RunBuild | Message::Built(_) => Some(Tab::Build),
             _ => None,
         };
@@ -2008,6 +2035,61 @@ impl App {
                     Err(e) => self.status = Status::Failed(e),
                 }
             }
+            Message::PickRestore => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .set_title("A new or an empty directory for the files")
+                        .pick_folder(),
+                    |h| Message::PickedRestore(h.map(|h| h.path().to_path_buf())),
+                );
+            }
+            Message::PickedRestore(to) => {
+                if let (Some(to), Some(target), false) = (to, self.target(), self.busy()) {
+                    let file = work::file_of(target);
+                    self.status = Status::Working("restoring the files".into());
+                    self.tended = None;
+                    let opened = self.opened;
+                    return job(
+                        move || work::restore(&file, &to),
+                        move |done| Message::Tended(opened, false, done),
+                    );
+                }
+            }
+            Message::AskCompress(ask) => self.ask_compress = ask,
+            Message::Compact(compress) => {
+                self.ask_compress = false;
+                if let (Some(target), false) = (self.target(), self.busy()) {
+                    let file = work::file_of(target);
+                    self.status = Status::Working("compacting the index".into());
+                    self.tended = None;
+                    let opened = self.opened;
+                    return job(
+                        move || work::compact(&file, compress),
+                        move |done| Message::Tended(opened, true, done),
+                    );
+                }
+            }
+            // of a target that was closed since: what was done to its
+            // file is not said of the one that is open
+            Message::Tended(opened, ..) if opened != self.opened => {}
+            Message::Tended(_, wrote, done) => match done {
+                Ok(tended) => {
+                    self.status = Status::Done(
+                        match wrote {
+                            true => "the index was written again",
+                            false => "the files were restored",
+                        }
+                        .into(),
+                    );
+                    self.tended = Some(tended);
+                    if wrote {
+                        // another file has the name of the index
+                        self.index_seen += 1;
+                        return self.browser_again().unwrap_or_else(Task::none);
+                    }
+                }
+                Err(e) => self.status = Status::Failed(e),
+            },
             Message::Browse => {
                 if !self.busy() {
                     return self.browse();

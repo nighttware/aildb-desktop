@@ -704,3 +704,6 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
   icon over the sources opens, and refreshed in the Index view
   (2027-01-01; `docs/desktop.md`, `tests/repository.rs`,
   `tests/window_repository.rs`).
+- [x] The files of an index restored, and an index compacted and its
+  files compressed, in the Browser view (2027-01-01; `docs/desktop.md`,
+  `tests/repository.rs`, `tests/window_repository.rs`).

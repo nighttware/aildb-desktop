@@ -1,5 +1,5 @@
-//! The popup that asks for the index of a repository, drawn and pressed
-//! without a display.
+//! The popup that asks for the index of a repository and what the Browser view
+//! does to the file of an index, drawn and pressed without a display.
 //! The one test of this file draws the window (`tests/window.rs`).
 #![cfg(feature = "fake-embedder")]
 
@@ -39,7 +39,7 @@ fn shot(app: &App, name: &str) {
 }
 
 #[test]
-fn a_repository_by_its_popup() {
+fn a_repository_by_its_popup_and_its_files_restored() {
     let top = tempfile::tempdir().unwrap();
     let dir = repository(top.path());
     let out = top.path().join("books.aildb");
@@ -104,4 +104,33 @@ fn a_repository_by_its_popup() {
         assert!(ui.find("Index directory").is_err());
     });
     shot(&app, "index-repository-done");
+
+    act(&mut app, |ui| {
+        ui.click("Browser").unwrap();
+    });
+    let opened = app.opened;
+    drop(app.update(Message::Browsed(opened, work::browse(&out))));
+    let to = top.path().join("back");
+    let restored = work::restore(&out, &to);
+    drop(app.update(Message::PickedRestore(Some(to))));
+    drop(app.update(Message::Tended(opened, false, restored)));
+    act(&mut app, |ui| {
+        ui.find(selector::id("tended")).unwrap();
+        ui.find(selector::id("restore-files")).unwrap();
+        // its files are compressed already
+        assert!(ui.find(selector::id("ask-compress")).is_err());
+    });
+    shot(&app, "browser-restored");
+
+    // of an index whose files are not, the question is asked first
+    app.browsed.plain = true;
+    let sent = act(&mut app, |ui| {
+        ui.click(selector::id("ask-compress")).unwrap();
+    });
+    assert!(matches!(sent[..], [Message::AskCompress(true)]));
+    shot(&app, "browser-compress");
+    let sent = act(&mut app, |ui| {
+        ui.click(selector::id("compress")).unwrap();
+    });
+    assert!(matches!(sent[..], [Message::Compact(true)]));
 }
