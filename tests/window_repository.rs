@@ -1,0 +1,107 @@
+//! The popup that asks for the index of a repository, drawn and pressed
+//! without a display.
+//! The one test of this file draws the window (`tests/window.rs`).
+#![cfg(feature = "fake-embedder")]
+
+mod common;
+
+use std::path::Path;
+
+use aildb_desktop::settings::Tab;
+use aildb_desktop::work::{self, Stop};
+use aildb_desktop::{App, Message};
+use common::repository;
+use iced_test::core::Size;
+use iced_test::{Simulator, selector};
+
+fn sim(app: &App) -> Simulator<'_, Message> {
+    let window = Size::new(1200.0, 780.0);
+    Simulator::with_size(aildb_desktop::theme::settings(), window, app.view())
+}
+
+fn act(app: &mut App, what: impl FnOnce(&mut Simulator<'_, Message>)) -> Vec<Message> {
+    let mut ui = sim(app);
+    what(&mut ui);
+    let messages: Vec<Message> = ui.into_messages().collect();
+    for m in &messages {
+        drop(app.update(m.clone()));
+    }
+    messages
+}
+
+fn shot(app: &App, name: &str) {
+    let snapshot = sim(app).snapshot(&app.theme()).unwrap();
+    if let Some(dir) = std::env::var_os("AILDB_GUI_SHOTS") {
+        let path = Path::new(&dir).join(name);
+        let _ = std::fs::remove_file(path.with_extension("png"));
+        snapshot.matches_image(path).unwrap();
+    }
+}
+
+#[test]
+fn a_repository_by_its_popup() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let out = top.path().join("books.aildb");
+    let mut app = App::new(None);
+    // the popup is opened by the first icon over the sources, from any
+    // view, over what is there
+    let sent = act(&mut app, |ui| {
+        ui.click(selector::id("add-repository")).unwrap();
+    });
+    assert!(matches!(sent[..], [Message::OpenRepository]), "{sent:?}");
+    assert_eq!(app.settings.tab, Tab::Search);
+    // nothing under it is pressed
+    let sent = act(&mut app, |ui| {
+        ui.click("Browser").unwrap();
+    });
+    assert!(sent.is_empty(), "{sent:?}");
+    // and it does not run before it has an address
+    let sent = act(&mut app, |ui| {
+        ui.click(selector::id("run-repository")).unwrap();
+    });
+    assert!(sent.is_empty(), "{sent:?}");
+    shot(&app, "repository-empty");
+    act(&mut app, |ui| {
+        ui.click("https://github.com/nighttware/aildb").unwrap();
+        ui.typewrite(&dir.display().to_string());
+    });
+    act(&mut app, |ui| {
+        // the file is offered, so that the address is enough
+        assert!(ui.find("/path/to/repository.aildb").is_err());
+        ui.find(selector::id("run-repository")).unwrap();
+    });
+    drop(app.update(Message::PickedRepositoryOut(Some(out.clone()))));
+    act(&mut app, |ui| {
+        ui.click("/path/to/model.gguf").unwrap();
+        ui.typewrite("fake:32");
+    });
+    shot(&app, "repository-filled");
+    let sent = act(&mut app, |ui| {
+        ui.click(selector::id("run-repository")).unwrap();
+    });
+    assert!(matches!(sent[..], [Message::RunRepository]), "{sent:?}");
+    act(&mut app, |ui| {
+        ui.find("Stop").unwrap();
+    });
+    shot(&app, "repository-working");
+    drop(app.update(Message::Indexed(
+        app.run,
+        Err("git: no such repository".into()),
+    )));
+    act(&mut app, |ui| {
+        ui.find(selector::id("repository-failed")).unwrap();
+    });
+    shot(&app, "repository-failed");
+    drop(app.update(Message::RunRepository));
+    let asked = app.naming.clone().unwrap();
+    let done = work::index_repository(&asked.of, &asked.asked, None, &Stop::default(), &mut |_| {});
+    drop(app.update(Message::Indexed(app.run, done)));
+    assert_eq!(app.target(), Some(out.as_path()));
+    act(&mut app, |ui| {
+        assert!(ui.find(selector::id("repository")).is_err());
+        ui.find("Index repository").unwrap();
+        assert!(ui.find("Index directory").is_err());
+    });
+    shot(&app, "index-repository-done");
+}

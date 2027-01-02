@@ -1,18 +1,42 @@
 //! What the window does with the file of an index that names its
-//! model: that of a directory which was moved from it.
+//! model: the index of a repository of git made, searched in words and
+//! refreshed, and that of a directory which was moved from it. The
+//! repositories are made by the test, and no network is asked.
 #![cfg(feature = "fake-embedder")]
+
+mod common;
 
 use std::path::Path;
 
 use aildb_desktop::settings::Tab;
-use aildb_desktop::work::{self, Indexing, Stop};
-use aildb_desktop::{App, Message, TurnOutcome};
+use aildb_desktop::work::{self, Indexing, Origin, Repository, Stop};
+use aildb_desktop::{App, Message, Status, TurnOutcome};
+use common::{git, repository};
 
 fn send(app: &mut App, messages: impl IntoIterator<Item = Message>) {
     for m in messages {
         drop(app.update(m));
         drop(app.view());
     }
+}
+
+/// The run that a button starts, done here: that of the popup where it
+/// is open, and otherwise that of the source in use.
+fn run(app: &mut App) -> Result<work::Ran, String> {
+    let (of, asked) = match app.naming.clone() {
+        Some(n) => {
+            send(app, [Message::RunRepository]);
+            (n.of, n.asked)
+        }
+        None => {
+            send(app, [Message::RunIndex]);
+            (app.repository.clone().unwrap(), app.indexing.clone())
+        }
+    };
+    assert!(app.busy(), "{:?}", app.status);
+    let done = work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {});
+    send(app, [Message::Indexed(app.run, done.clone())]);
+    done
 }
 
 fn search(app: &mut App, words: &str) {
@@ -23,6 +47,18 @@ fn search(app: &mut App, words: &str) {
     send(app, [Message::Found(session, found)]);
 }
 
+fn report(app: &App, name: &str) -> Option<String> {
+    let found = app.browsed.report.iter().find(|(n, _)| n == name);
+    found.map(|(_, value)| value.clone())
+}
+
+fn browse(app: &mut App) {
+    send(app, [Message::Tab(Tab::Browser)]);
+    let page = work::browse(&work::file_of(app.target().unwrap()));
+    let opened = app.opened;
+    send(app, [Message::Browsed(opened, page)]);
+}
+
 /// The index of the directory `dir`, made with the engine of the tests.
 fn indexed(dir: &Path) {
     let asked = Indexing {
@@ -30,6 +66,226 @@ fn indexed(dir: &Path) {
         ..Indexing::of(dir, None, None).0
     };
     work::index(dir, &asked, None, &Stop::default(), &mut |_| {}).unwrap();
+}
+
+#[test]
+fn a_repository_indexed_searched_and_refreshed() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let out = top.path().join("books.aildb");
+    let settings = top.path().join("gui.json");
+    let mut app = App::new(Some(settings.clone()));
+
+    // it is asked for in a popup, from any view, and can be put away
+    send(&mut app, [Message::OpenRepository]);
+    let asked = app.naming.as_ref().unwrap();
+    assert_eq!(asked.of, Repository::default());
+    assert!(asked.other_model(), "no model is offered");
+    assert_eq!(app.repository, None);
+    send(&mut app, [Message::CloseRepository]);
+    assert_eq!(app.naming, None);
+
+    // the file follows the address until one is named, and again once
+    // that one is taken away
+    let offered = |app: &App| app.naming.as_ref().unwrap().of.out.clone();
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom("git@github.com:nighttware/aildb.git".into()),
+        ],
+    );
+    assert_eq!(
+        Path::new(&offered(&app)).file_name().unwrap(),
+        "aildb.aildb"
+    );
+    send(
+        &mut app,
+        [
+            Message::RepositoryOut("mine.aildb".into()),
+            Message::RepositoryFrom("host:books".into()),
+        ],
+    );
+    assert_eq!(offered(&app), "mine.aildb");
+    send(
+        &mut app,
+        [
+            Message::RepositoryOut(String::new()),
+            Message::RepositoryFrom("host:other".into()),
+        ],
+    );
+    assert_eq!(
+        Path::new(&offered(&app)).file_name().unwrap(),
+        "other.aildb"
+    );
+
+    // one that lacks the model says so, writes nothing and keeps what
+    // was written into it, also when its icon is pressed again
+    send(
+        &mut app,
+        [
+            Message::RepositoryFrom(dir.display().to_string()),
+            Message::PickedRepositoryOut(Some(out.clone())),
+        ],
+    );
+    let why = run(&mut app).unwrap_err();
+    assert!(why.contains("needs a model"), "{why}");
+    assert!(matches!(app.status, Status::Failed(_)) && !out.exists());
+    send(&mut app, [Message::RepositoryModel("fake:32".into())]);
+    send(&mut app, [Message::OpenRepository]);
+    assert_eq!(
+        app.naming.as_ref().unwrap().of.from,
+        dir.display().to_string()
+    );
+
+    // while it runs it is not put away and not written into
+    send(
+        &mut app,
+        [
+            Message::PickedRepositoryOut(Some(top.path().join("let-go.aildb"))),
+            Message::RunRepository,
+            Message::CloseRepository,
+            Message::RepositoryFrom("another".into()),
+        ],
+    );
+    assert_eq!(
+        app.naming.as_ref().unwrap().of.from,
+        dir.display().to_string()
+    );
+    let started = app.run;
+    send(
+        &mut app,
+        [Message::Indexed(started, Err("it ended".into()))],
+    );
+
+    send(&mut app, [Message::PickedRepositoryOut(Some(out.clone()))]);
+    let ran = run(&mut app).unwrap();
+    // the file is the source in use, and its run is still said
+    assert_eq!(app.target(), Some(out.as_path()));
+    assert_eq!((app.settings.tab, &app.naming), (Tab::Index, &None));
+    assert!(matches!(app.status, Status::Done(_)), "{:?}", app.status);
+    assert_eq!(app.summary.as_ref(), Some(&ran));
+    let (of, file) = ran.repository.clone().unwrap();
+    assert_eq!((of.commit.len(), &file), (40, &out));
+    assert!(ran.sentences()[0].contains(&of.commit));
+    // the index says what it is of and what it was made with
+    assert_eq!(app.repository_of, Some(of.clone()));
+    assert_eq!(app.repository.as_ref().unwrap().from, of.url);
+    assert_eq!(app.origin, Origin::Index);
+    assert_eq!(app.indexing.model, "fake:32");
+    assert_eq!(
+        app.settings.last.as_ref().unwrap().file,
+        Path::new("fake:32")
+    );
+
+    // it is asked in words, and not refreshed by a search
+    assert!(app.in_words && !app.directory_images);
+    send(&mut app, [Message::Tab(Tab::Search)]);
+    search(&mut app, "zebra stripes");
+    assert_eq!(app.results[0].path(), Some("read.md"));
+    let TurnOutcome::Results(found) = &app.turns[0].outcome else {
+        panic!("{:?}", app.turns[0].outcome);
+    };
+    assert_eq!((found.refresh, found.wrote), (work::Refresh::Done, false));
+    assert_eq!(found.model, "fake:32");
+
+    // the browser says the repository and the commit
+    browse(&mut app);
+    assert_eq!(report(&app, "Repository"), Some(of.url.clone()));
+    assert_eq!(report(&app, "Commit"), Some(of.commit.clone()));
+
+    // a later commit is in the index after another run, which begins
+    // from Search too; a run on the same commit changes nothing
+    std::fs::write(dir.join("whales.md"), "whale plankton\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "two"]);
+    let again = run(&mut app).unwrap();
+    assert_eq!(again.summary.added, 1);
+    assert_ne!(again.repository.as_ref().unwrap().0.commit, of.commit);
+    assert_eq!(app.repository_of, Some(again.repository.unwrap().0));
+    let same = run(&mut app).unwrap();
+    assert_eq!((same.summary.added, same.summary.embedded), (0, 0));
+
+    // the model of the last index is offered for another repository,
+    // with its prefixes, and the index in use is as it was
+    send(&mut app, [Message::OpenRepository]);
+    let asked = app.naming.clone().unwrap();
+    assert_eq!(
+        (asked.offered.as_str(), asked.origin.clone()),
+        ("fake:32", Origin::Last)
+    );
+    assert!(!asked.other_model());
+    send(&mut app, [Message::RepositoryModel("fake:16".into())]);
+    assert!(app.naming.as_ref().unwrap().other_model());
+    assert_eq!(app.indexing.model, "fake:32");
+    assert_eq!(app.repository.as_ref().unwrap().from, of.url);
+
+    // a window that is opened again finds it as it is
+    let app = App::new(Some(settings));
+    assert!(app.in_words && app.repository.is_some());
+    assert_eq!(app.indexing.model, "fake:32");
+}
+
+/// On Linux alone, where the test can name the directory.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_repository_whose_file_is_not_named() {
+    let top = tempfile::tempdir().unwrap();
+    unsafe { std::env::set_var("XDG_DATA_HOME", top.path()) };
+    let dir = repository(top.path());
+    let mut app = App::new(None);
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom(dir.display().to_string()),
+            Message::RepositoryModel("fake:32".into()),
+        ],
+    );
+    let (_, file) = run(&mut app).unwrap().repository.unwrap();
+    assert_eq!(file, top.path().join("aildb/repositories/books.aildb"));
+    assert_eq!(app.target(), Some(file.as_path()));
+}
+
+#[test]
+fn what_opens_a_repository_is_not_kept() {
+    let top = tempfile::tempdir().unwrap();
+    let settings = top.path().join("gui.json");
+    let mut app = App::new(Some(settings.clone()));
+    send(
+        &mut app,
+        [
+            Message::OpenRepository,
+            Message::RepositoryFrom("https://me:secret@localhost:1/books.git".into()),
+            Message::RepositoryOut(top.path().join("b.aildb").display().to_string()),
+            Message::RepositoryModel("fake:32".into()),
+        ],
+    );
+    assert_eq!(app.naming.as_ref().unwrap().of.file_name(), "books.aildb");
+    let why = run(&mut app).unwrap_err();
+    assert!(!why.contains("secret"), "{why}");
+    assert!(!format!("{:?}", app.status).contains("secret"));
+    send(&mut app, [Message::Light(true)]);
+    let kept = std::fs::read_to_string(settings).unwrap();
+    assert!(!kept.contains("secret"), "{kept}");
+}
+
+#[test]
+fn the_name_a_file_is_offered() {
+    for (from, name) in [
+        ("https://github.com/nighttware/aildb", "aildb.aildb"),
+        ("https://github.com/nighttware/aildb.git/", "aildb.aildb"),
+        ("git@github.com:nighttware/aildb.git", "aildb.aildb"),
+        ("host:books", "books.aildb"),
+        (r"C:\work\books", "books.aildb"),
+        ("", "repository.aildb"),
+    ] {
+        let of = Repository {
+            from: from.into(),
+            out: String::new(),
+        };
+        assert_eq!(of.file_name(), name, "{from}");
+    }
 }
 
 #[test]
@@ -47,7 +303,7 @@ fn an_index_moved_from_its_directory_is_asked_in_words() {
 
     let mut app = App::new(None);
     send(&mut app, [Message::Open(moved.clone())]);
-    assert!(app.in_words && app.repository_of.is_none());
+    assert!(app.in_words && app.repository.is_none());
     assert_eq!(app.settings.tab, Tab::Search);
     search(&mut app, "wrench pliers");
     assert_eq!(app.results[0].path(), Some("tools.txt"));

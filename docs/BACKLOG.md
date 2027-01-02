@@ -700,3 +700,7 @@ What is done, newest last. What is left is in [TODO.md](TODO.md).
 - [x] The file of an index that names its model is searched in words
   and by a picture, and the lines of MCP name its model (2027-01-01;
   `docs/desktop.md`, `tests/repository.rs`).
+- [x] The index of a repository of git asked for in a popup, which an
+  icon over the sources opens, and refreshed in the Index view
+  (2027-01-01; `docs/desktop.md`, `tests/repository.rs`,
+  `tests/window_repository.rs`).

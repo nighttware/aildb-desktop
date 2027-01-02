@@ -283,3 +283,30 @@ pub fn filmed(top: &std::path::Path, store: bool) -> std::path::PathBuf {
     aildb::index::run(&dir, &options, &mut |_| {}).unwrap();
     dir
 }
+
+/// Git run in `dir`, with a name of its own and no setting of the
+/// machine that would change what it does.
+pub fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?}: {said}");
+}
+
+/// A repository of two files and one commit, `books` in `top`.
+pub fn repository(top: &std::path::Path) -> std::path::PathBuf {
+    let dir = top.join("books");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    git(&dir, &["init", "-q"]);
+    std::fs::write(dir.join("src/one.rs"), "fn hammer() {}\n").unwrap();
+    std::fs::write(dir.join("read.md"), "# zebra\n\nstripes\n").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "one"]);
+    dir
+}

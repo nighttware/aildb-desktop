@@ -10,9 +10,10 @@ use aildb::embed;
 use aildb::error::Error;
 use aildb::format::Measure;
 use aildb::format::record::{RecordRef, ValueRef};
+pub use aildb::index::Progress;
 use aildb::index::extract::Modality;
 use aildb::index::source::{self, Place, Source};
-use aildb::index::{self, Progress, Texts};
+use aildb::index::{self, Texts};
 use aildb::search::filter::Filter;
 use aildb::search::{Query, at_least, search};
 use aildb::store::Index;
@@ -1621,6 +1622,12 @@ impl Origin {
     /// What the Index view says of the model it offers, or nothing
     /// for a directory that has an index.
     pub fn line(&self) -> Option<String> {
+        self.line_of("directory")
+    }
+
+    /// The same of `what` is to be indexed, a directory or a
+    /// repository.
+    pub fn line_of(&self, what: &str) -> Option<String> {
         match self {
             Origin::Index => None,
             Origin::Installed {
@@ -1634,47 +1641,46 @@ impl Origin {
                 };
                 Some(match card {
                     _ if *pictures => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched with its projector because the model that embeds pictures as \
                          well as texts was chosen."
                     ),
                     Some(true) => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched because this installation computes on a graphics card."
                     ),
                     Some(false) => format!(
-                        "This directory has no index yet. The model is {name}, which the installer \
+                        "This {what} has no index yet. The model is {name}, which the installer \
                          fetched because this installation computes on the processor alone."
                     ),
                     None => format!(
-                        "This directory has no index yet. The model is {name}, the file that was \
+                        "This {what} has no index yet. The model is {name}, the file that was \
                          named to the installer."
                     ),
                 })
             }
-            Origin::Last => Some(
-                "This directory has no index yet. The model and the prefixes are those of the \
+            Origin::Last => Some(format!(
+                "This {what} has no index yet. The model and the prefixes are those of the \
                  directory that was indexed last."
-                    .to_string(),
-            ),
-            Origin::Nothing => Some(
-                "This directory has no index yet. Name a model file of GGUF, and the prefixes \
+            )),
+            Origin::Nothing => Some(format!(
+                "This {what} has no index yet. Name a model file of GGUF, and the prefixes \
                  its authors ask for, to make one."
-                    .to_string(),
-            ),
+            )),
         }
     }
 }
 
 impl Indexing {
-    /// The inputs of a directory, and where its model is from: what
+    /// The inputs of a directory, or of the file of an index that is of
+    /// a repository, and where its model is from: what
     /// its index has, or what a new index gets, which is the model
     /// that the installer wrote into the settings if its file is
     /// there, and otherwise the one of the directory that was indexed
     /// last, if its file is. Either comes with its projector, where
     /// it has one whose file is there.
     pub fn of(dir: &Path, installed: Option<&Model>, last: Option<&Model>) -> (Indexing, Origin) {
-        let path = index::index_path(dir);
+        let path = file_of(dir);
         let config = Index::open(&path)
             .ok()
             .and_then(|i| index::state(&i.root().sections, &path).ok())
@@ -1853,6 +1859,50 @@ pub fn day(seconds: u64) -> String {
     )
 }
 
+/// What the window asks of `aildb index -r`: a repository of git that
+/// is not on the disk, or is, and the file of its index.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Repository {
+    /// An address that git takes, or a path. It may have a name and a
+    /// password in it, and is written to no file and said in no line.
+    pub from: String,
+    pub out: String,
+}
+
+impl Repository {
+    /// The name that the file of the index is offered: that of the
+    /// repository, as `aildb index -r` names it.
+    pub fn file_name(&self) -> String {
+        let from = self.from.trim().trim_end_matches(['/', '\\']);
+        let name = from.rsplit(['/', '\\', ':']).next().unwrap_or_default();
+        let name = name.strip_suffix(".git").unwrap_or(name);
+        match name.is_empty() {
+            true => "repository.aildb".to_string(),
+            false => format!("{name}.aildb"),
+        }
+    }
+}
+
+/// The directory that the index of a repository is written to where no
+/// file is named: `repositories`, beside the `models` of the installer
+/// in the directory it installs to by itself. Nothing where the system
+/// names none.
+pub fn repositories() -> Option<PathBuf> {
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let base = if cfg!(windows) {
+        var("LOCALAPPDATA").map(|d| d.join("Programs"))
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
+    };
+    base.map(|b| b.join("aildb").join("repositories"))
+}
+
 /// What a run of the index did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ran {
@@ -1860,6 +1910,9 @@ pub struct Ran {
     pub summary: index::Summary,
     /// When the run ended, in seconds since 1970.
     pub ended: u64,
+    /// For a run on a repository, its commit and the file of the
+    /// index.
+    pub repository: Option<(Commit, PathBuf)>,
 }
 
 impl Ran {
@@ -1874,7 +1927,13 @@ impl Ran {
             true => format!(
                 "The run was stopped on {when}: the index is what it had published by then."
             ),
-            false => format!("The index is as the directory was on {when}."),
+            false => match &self.repository {
+                Some((of, _)) => format!(
+                    "The index is of the commit {} of {}, which was the last on {when}.",
+                    of.commit, of.url
+                ),
+                None => format!("The index is as the directory was on {when}."),
+            },
         }];
         said.push(format!(
             "It has {} of {}, in {}.",
@@ -1998,11 +2057,64 @@ pub fn index(
         let mut options = asked.options(device)?;
         options.stop = Some(stop.clone());
         let summary = index::run(dir, &options, progress)?;
-        let ended = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        Ok(Ran { summary, ended })
+        Ok(Ran {
+            summary,
+            ended: now(),
+            repository: None,
+        })
+    };
+    run().map_err(said)
+}
+
+/// The seconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// The index of a repository made or refreshed, as `aildb index -r`
+/// does it: git fetches its last commit to a copy that is removed when
+/// the run ends, and nothing where the index is of that commit
+/// already. `stop` is looked at once the copy is there.
+pub fn index_repository(
+    of: &Repository,
+    asked: &Indexing,
+    device: Option<&str>,
+    stop: &Stop,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Ran, String> {
+    let mut run = || -> Result<Ran, Error> {
+        let (from, out) = (of.from.trim(), of.out.trim());
+        if from.is_empty() || out.is_empty() {
+            return Err(Error::Usage(
+                "an index of a repository needs its address and the file to write".into(),
+            ));
+        }
+        // the file is a source of the window after this, wherever the
+        // window is started the next time
+        let out = std::path::absolute(out)
+            .map_err(|e| Error::io(format!("cannot tell where {out} is"), e))?;
+        let mut options = asked.options(device)?;
+        options.stop = Some(stop.clone());
+        // the directory of the window is made, and no other
+        if let Some(dir) = repositories().filter(|d| out.parent() == Some(d)) {
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| Error::io(format!("cannot make {}", dir.display()), e))?;
+        }
+        let done = index::repository::run_repository(from, Some(&out), &options, progress)?;
+        Ok(Ran {
+            summary: done.summary,
+            ended: now(),
+            repository: Some((
+                Commit {
+                    url: done.origin.url,
+                    commit: done.origin.commit,
+                },
+                done.file,
+            )),
+        })
     };
     run().map_err(said)
 }

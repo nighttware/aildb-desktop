@@ -94,6 +94,9 @@ implementation suggestions below are open for review.
 
 ### Release
 
+- [ ] On Windows, whether git opens a console for a moment when the
+  window has it read a repository: it is started by the library.
+
 - [ ] The installers of 0.3.1 tried by hand as `docs/desktop.md`
   says, on Windows 11, on macOS, and with a graphics card, of which no
   machine of the workflow has one. The `.msi` was tried on Windows 10

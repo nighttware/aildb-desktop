@@ -52,13 +52,15 @@ what is pressed or typed into: no text has one to be seen by.
 
 Under `Sources` in the sidebar are the targets: a directory, which
 `aildb index` indexes and a search finds by words, or the file of an
-index. The file of an index that names its model, as one that was moved
-from its directory, is searched in words too, and one of `aildb build`
-by a vector. Icon buttons open a folder or an index file through the
-system dialogs, or toggle an inline path input. Each source shows a
-folder or database icon, opens on click, pins to the top via its pin
-icon, and leaves the list via its close icon, which removes nothing from
-disk.
+index. The file of an index that names its model, as that of a
+repository or one that was moved from its directory, is searched in
+words too, and one of `aildb build` by a vector. Icon buttons ask for
+the index of a repository of git in a popup, open a folder or an index
+file through the system dialogs, or toggle an inline path input. The
+first, a branch of git, waits while something is under way. Each source
+shows a folder or database icon, opens on click, pins to the top via its
+pin icon, and leaves the list via its close icon, which removes nothing
+from disk.
 
 The questions asked of a source and their results stay with it while
 the window is open: a click on another source shows those of that
@@ -397,6 +399,33 @@ by the next run. A run is of the target it was started for: when
 another target is opened, or its own is taken off the list, the run is
 stopped in the same way, since nothing would show it or stop it from
 then on, and what it says after that is not shown.
+
+**The index of a repository.** The branch over the sources opens a
+popup over any view, which is `aildb index -r`: the address or the path
+of a repository of git, the file of the index and the model. The file
+is offered until another is named: that of the repository, in
+`repositories`, beside the `models` of the installer
+(`~/.local/share/aildb/repositories` on Linux, `~/Library/Application
+Support/aildb/repositories` on macOS,
+`%LOCALAPPDATA%\Programs\aildb\repositories` on Windows). One that is
+there and is not an index of this repository is not written. The model
+that the installer wrote, or that of the last index, is offered with its
+prefixes, and another has the inputs for its own; the rest is as a new
+index of a directory has it. Git has to be installed. It fetches the
+last commit to a copy that is removed when the run ends. The popup stays
+while the run goes, says how far it is and stops it: **Stop** is heeded
+once the copy is there, and nothing is counted until then. Where the run
+fails the popup says why and keeps what was written into it; `Escape`
+and `Cancel` put it away when none goes. The file is the source in use
+after the run. It opens on this view with the address, the commit and
+what it was made with, and **Index repository** refreshes it, as `Index
+again` of Search does: where it is of the last commit already nothing is
+fetched. An address may have a name and a password in it: neither is in
+`gui.json`, in the status or in an error, and the index keeps the
+address without them, so that one that needs them is typed again in the
+popup, with the same file, for a refresh, unless git finds them by
+itself. Git asks for a password on a terminal alone: a window that was
+started from none has to have a key or a helper of git.
 
 **Browser.** Verifies the target index file whole, as `aildb check`
 does, displays the report in two columns of lines (the model and what is put
