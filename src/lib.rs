@@ -2117,8 +2117,10 @@ impl App {
                             self.settings.last = Some(self.indexing.model());
                             self.save();
                         }
-                        self.browsed = Browsed::default();
-                        return shown;
+                        // Browser may have been opened while the run went,
+                        // when it could not read the index
+                        let again = self.browser_again().unwrap_or_else(Task::none);
+                        return Task::batch([shown, again]);
                     }
                     Err(e) => self.status = Status::Failed(e),
                 }

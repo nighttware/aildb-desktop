@@ -38,6 +38,12 @@ fn run(app: &mut App) -> Result<work::Ran, String> {
     assert!(app.busy(), "{:?}", app.status);
     let done = work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {});
     send(app, [Message::Indexed(app.run, done.clone())]);
+    // Browser, where it is in view, reads the index that is there now
+    if done.is_ok() && app.settings.tab == Tab::Browser {
+        assert!(app.busy(), "{:?}", app.status);
+        let page = work::browse(&work::file_of(app.target().unwrap()));
+        send(app, [Message::Browsed(app.opened, page)]);
+    }
     done
 }
 
@@ -783,6 +789,37 @@ fn the_lines_of_mcp_are_read_once_for_an_index() {
     made_otherwise(&dir, &file);
     send(&mut app, [Message::Tab(Tab::Mcp)]);
     assert_eq!(app.exports(), first);
+}
+
+#[test]
+fn the_browser_reads_again_after_a_run_it_was_opened_in() {
+    let top = tempfile::tempdir().unwrap();
+    let dir = repository(top.path());
+    let file = top.path().join("books.aildb");
+    made_otherwise(&dir, &file);
+    for loaded in [true, false] {
+        let mut app = App::new(None);
+        send(&mut app, [Message::Open(file.clone())]);
+        if loaded {
+            browse(&mut app);
+            send(&mut app, [Message::SelectRecord(1)]);
+        }
+        let chosen = |app: &App| app.record.map(|i| app.browsed.records[i].name.clone());
+        let was = chosen(&app);
+        assert_eq!(was.is_some(), loaded);
+        send(&mut app, [Message::IndexAgain, Message::Tab(Tab::Browser)]);
+        let (of, asked) = (app.repository.clone().unwrap(), app.indexing.clone());
+        let done = work::index_repository(&of, &asked, None, &Stop::default(), &mut |_| {});
+        let run = app.run;
+        send(&mut app, [Message::Indexed(run, done)]);
+        // it reads by itself, and has the record that was chosen
+        assert!(app.busy(), "{:?}", app.status);
+        let opened = app.opened;
+        send(&mut app, [Message::Browsed(opened, work::browse(&file))]);
+        assert_eq!(app.browsed.records.len(), 2);
+        assert!(!app.browsed.report.is_empty() && !app.busy());
+        assert!(!loaded || chosen(&app) == was);
+    }
 }
 
 /// The files below `dir`, each with its bytes, but for those of an
