@@ -404,9 +404,16 @@ the executable of aildb, and holds here. It waits for review.
   while the run goes, since its errors are of what is written in it. Its
   file has a place where none is named, beside the models, so that the
   address and a model are enough. The icon is a branch, and not the
-  logo of git, whose licence asks for its author to be named. What is
+  logo of git, whose licence asks for its author to be named. Where that
+  file is an index already, the popup offers what it was made with and
+  not what a new one gets: an address with a password is named again for
+  each refresh, which would otherwise make the index anew with the files
+  it was told to leave out. A model has its projector and its prefixes
+  with it, and another begins with none. What is
   done to a whole file, restore, compact
-  and compress, is in Browser, which has just checked it. The address is
+  and compress, is in Browser, which has just checked it; that and the
+  report have 45 % of the height at the most, a number that was chosen
+  and not measured, and are scrolled in it. The address is
   kept in no file of the window, since it may have a password. Rejected:
   the form in the Index view, where it took the place of the inputs of
   the source in use; a sixth tool for repositories; and compressing an

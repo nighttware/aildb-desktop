@@ -15,8 +15,31 @@ use iced_test::core::Size;
 use iced_test::{Simulator, selector};
 
 fn sim(app: &App) -> Simulator<'_, Message> {
-    let window = Size::new(1200.0, 780.0);
+    sized(app, 1200.0, 780.0)
+}
+
+fn sized(app: &App, width: f32, height: f32) -> Simulator<'_, Message> {
+    let window = Size::new(width, height);
     Simulator::with_size(aildb_desktop::theme::settings(), window, app.view())
+}
+
+/// The records of Browser and the preview of one are there to be read
+/// and pressed in a small window, whatever is said over them.
+fn records_in_view(app: &App) {
+    let name = app.browsed.records[1].name.clone();
+    for (width, height) in [(900.0, 600.0), (1024.0, 600.0)] {
+        let mut ui = sized(app, width, height);
+        for id in ["browser-records", "browser-preview"] {
+            let seen = ui.find(selector::id(id)).unwrap().visible_bounds();
+            let seen = seen.unwrap_or_else(|| panic!("{id} at {width}"));
+            assert!(seen.height >= 180.0, "{id} at {width}: {seen:?}");
+        }
+        // and what is done to the file is over them
+        ui.find(selector::id("compact")).unwrap();
+        ui.click(name.as_str()).unwrap();
+        let sent: Vec<Message> = ui.into_messages().collect();
+        assert!(matches!(sent[..], [Message::SelectRecord(1)]), "{sent:?}");
+    }
 }
 
 fn act(app: &mut App, what: impl FnOnce(&mut Simulator<'_, Message>)) -> Vec<Message> {
@@ -121,6 +144,7 @@ fn a_repository_by_its_popup_and_its_files_restored() {
     });
     let opened = app.opened;
     drop(app.update(Message::Browsed(opened, work::browse(&out))));
+    records_in_view(&app);
     let to = top.path().join("back");
     let restored = work::restore(&out, &to);
     drop(app.update(Message::PickedRestore(Some(to))));
@@ -132,6 +156,13 @@ fn a_repository_by_its_popup_and_its_files_restored() {
         assert!(ui.find(selector::id("ask-compress")).is_err());
     });
     shot(&app, "browser-restored");
+    app.tended.as_mut().unwrap().missing = (0..40)
+        .map(|n| format!("a/long/path/of/a/file/{n}.txt: the index keeps no bytes of it"))
+        .collect();
+    records_in_view(&app);
+    app.ask_compress = true;
+    records_in_view(&app);
+    app.ask_compress = false;
 
     // of an index whose files are not, the question is asked first
     app.browsed.plain = true;

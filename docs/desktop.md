@@ -446,7 +446,9 @@ that is of one, how many files it keeps, their bytes and how many the
 index has of them, and the version of its format.
 
 Under the title are what is done to the file as a whole, and a sentence
-on the last of them. **Restore files** writes every file that the index
+on the last of them. These and the report have less than half of the
+height at the most and are scrolled in it, so that the records and the
+preview are in view in a small window too. **Restore files** writes every file that the index
 keeps to a directory that is new or empty, as `aildb restore` does, and
 lists the files it has no bytes of, each with why. **Compact** writes
 the index again without what was taken out of it (`aildb compact`).

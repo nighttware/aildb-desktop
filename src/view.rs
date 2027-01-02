@@ -460,6 +460,9 @@ const BAR: f32 = 56.0;
 /// The most height of what failed over a view, which is scrolled where
 /// it says more.
 const FAILURE: f32 = 132.0;
+/// The most of the height of Browser that what is said of the whole
+/// file has, over its records.
+const ABOUT: f32 = 0.45;
 /// The width of the sidebar.
 const SIDEBAR: f32 = 236.0;
 
@@ -2503,7 +2506,6 @@ impl App {
             );
         }
         let b = &self.browsed;
-        let selected = self.record.and_then(|i| b.records.get(i));
         let can_prev = !self.busy() && b.first > 0;
         let can_next = !self.busy() && b.first + b.records.len() < b.total;
         let turn = |kind: Icon, tip, id: &'static str, can: bool, next: bool| {
@@ -2544,6 +2546,37 @@ impl App {
         .spacing(4)
         .align_y(Alignment::Center);
 
+        column![
+            page_header("Index Browser", None, Some(controls.into())),
+            // what is said of the whole file has a part of the height at
+            // the most, in which it is scrolled: however much it is, the
+            // records are under it
+            responsive(move |seen| {
+                column![
+                    container(
+                        scrollable(
+                            column![self.view_tending()]
+                                .push((!b.report.is_empty()).then(|| stats_grid(&b.report)))
+                        )
+                        .id(Id::new("browser-about"))
+                        .width(Length::Fill)
+                        .style(theme::subtle_scrollable),
+                    )
+                    .max_height(seen.height * ABOUT),
+                    strong_rule(),
+                    self.view_browsed(),
+                ]
+                .into()
+            }),
+        ]
+        .into()
+    }
+
+    /// The records of a page of the browser, and the one that is chosen
+    /// beside them.
+    fn view_browsed(&self) -> El<'_> {
+        let b = &self.browsed;
+        let selected = self.record.and_then(|i| b.records.get(i));
         let mut records = column![];
         for (i, r) in b.records.iter().enumerate() {
             let active = self.record == Some(i);
@@ -2583,27 +2616,19 @@ impl App {
                 .push(h_rule());
         }
 
-        let stats: El = match b.report.is_empty() {
-            true => space().into(),
-            false => stats_grid(&b.report),
-        };
-        column![
-            page_header("Index Browser", None, Some(controls.into())),
-            self.view_tending(),
-            stats,
-            strong_rule(),
-            row![
-                scrollable(records)
-                    .width(Length::FillPortion(2))
-                    .height(Length::Fill)
-                    .style(theme::subtle_scrollable),
-                v_rule(),
-                container(document_preview(selected, false, false, None, self.read()))
-                    .width(Length::FillPortion(3))
-                    .height(Length::Fill),
-            ]
-            .height(Length::Fill),
+        row![
+            scrollable(records)
+                .id(Id::new("browser-records"))
+                .width(Length::FillPortion(2))
+                .height(Length::Fill)
+                .style(theme::subtle_scrollable),
+            v_rule(),
+            container(document_preview(selected, false, false, None, self.read()))
+                .id(Id::new("browser-preview"))
+                .width(Length::FillPortion(3))
+                .height(Length::Fill),
         ]
+        .height(Length::Fill)
         .into()
     }
 
